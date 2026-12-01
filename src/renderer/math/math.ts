@@ -5,6 +5,8 @@ const bridge = window.bridge
 const loading = document.getElementById("loading") as HTMLDivElement
 const content = document.getElementById("content") as HTMLDivElement
 const codeEl = document.getElementById("code") as HTMLPreElement
+const preview = document.getElementById("preview")!
+const original = document.getElementById("original") as HTMLImageElement
 const errorEl = document.getElementById("error") as HTMLDivElement
 const closeBtn = document.getElementById("close") as HTMLButtonElement
 const copyBtn = document.getElementById("copyBtn") as HTMLButtonElement
@@ -18,9 +20,36 @@ function currentText(): string {
   return currentFormat === "md" ? mathData.markdown : mathData.latex
 }
 
+const delimiters = [
+  { left: "$$", right: "$$", display: true },
+  { left: "$", right: "$", display: false },
+  { left: "\\(", right: "\\)", display: false },
+  { left: "\\[", right: "\\]", display: true },
+  ...["equation", "equation*", "align", "align*", "alignat", "alignat*", "gather", "gather*",
+      "aligned", "matrix", "pmatrix", "bmatrix", "cases"].map(env => ({
+    left: "\\begin{" + env + "}", right: "\\end{" + env + "}", display: true,
+  })),
+]
+declare function renderMathInElement(element: HTMLElement, options: {
+  delimiters: typeof delimiters; trust: false; throwOnError: false; maxSize: number
+}): void
+declare const katex: { render(text: string, element: HTMLElement, options: {
+  displayMode: boolean; trust: false; throwOnError: false; maxSize: number
+}): void }
+
 function render() {
-  codeEl.textContent = currentText() || ""
-  copyBtn.disabled = saveBtn.disabled = !currentText()
+  const source = currentText()
+  codeEl.textContent = source
+  copyBtn.disabled = saveBtn.disabled = !source
+  const documentBody = currentFormat === "tex" && /\\begin\{document\}([\s\S]*?)\\end\{document\}/.exec(source)
+  preview.textContent = documentBody ? documentBody[1].trim() : source
+  const options = { trust: false, throwOnError: false, maxSize: 12 } as const
+  const hasMathDelimiters = ["$", "\\(", "\\["].some(left => source.includes(left))
+  if (source && currentFormat === "tex" && !documentBody && !hasMathDelimiters) {
+    katex.render(source, preview, { ...options, displayMode: true })
+  } else {
+    renderMathInElement(preview, { ...options, delimiters })
+  }
 }
 
 function setFormat(fmt: "md" | "tex") {
@@ -32,6 +61,9 @@ function setFormat(fmt: "md" | "tex") {
 }
 
 bridge.math.onResult((r) => {
+  original.hidden = !r.imageBase64
+  if (r.imageBase64) original.src = "data:image/png;base64," + r.imageBase64
+  else original.removeAttribute("src")
   if (r.loading) {
     loading.hidden = false
     content.hidden = true
@@ -71,7 +103,7 @@ document.addEventListener("keydown", (e) => {
 })
 
 copyBtn.addEventListener("click", () => {
-  const text = codeEl.textContent
+  const text = currentText()
   if (text) bridge.math.copy(text)
   copyBtn.textContent = "已复制"
   setTimeout(() => (copyBtn.textContent = "复制"), 900)

@@ -50,18 +50,32 @@
       <div class="page" id="services" hidden>
         <h1>模型与服务</h1>
         <section>
+          <div class="group row"><label for="service">当前服务</label>
+            <select id="service"><option value="go">OpenCode Go</option><option value="custom">自定义 API</option></select>
+          </div>
+        </section>
+        <section id="goConfig">
           <h2>OpenCode Go</h2>
           <div class="group field">
             <label for="apiKey"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="5"/><path d="m12 12 8 8h2v-4h-3v-3h-3M7 8h.1"/></svg>API 密钥</label>
             <input type="password" id="apiKey" placeholder="粘贴你的 Go API Key" aria-describedby="keyHelp" />
             <small id="keyHelp">密钥保存在本机。<a id="goLink" href="#">获取 API Key ↗</a></small>
           </div>
+          <div class="field"><label for="model">视觉模型</label><select id="model"></select></div>
         </section>
-        <section>
-          <h2>模型配置</h2>
+        <section id="customConfig" hidden>
+          <h2>自定义 API</h2>
           <div class="group">
-            <div class="field"><label for="model">视觉模型</label><select id="model"></select></div>
-            <div class="field"><label for="endpoint">服务端点</label><input type="text" id="endpoint" placeholder="留空时按模型协议自动选择" /></div>
+            <div class="field"><label for="protocol">请求协议</label><select id="protocol">
+              <option value="openai">OpenAI Chat Completions</option><option value="anthropic">Anthropic Messages</option>
+            </select></div>
+            <div class="field"><label for="endpoint">服务地址</label><input type="text" id="endpoint" placeholder="https://api.example.com/v1/chat/completions" spellcheck="false" /><small>可填写完整端点或以 /v1 结尾的基础地址。</small></div>
+            <div class="field"><label for="customKey">API Key</label><input type="password" id="customKey" autocomplete="off" placeholder="无需鉴权的本地服务可留空" /></div>
+            <div class="field"><label for="customModel">模型 ID</label><input type="text" id="customModel" spellcheck="false" /></div>
+          </div>
+          <div class="field">
+            <button id="probe">测试文本与视觉能力</button>
+            <small id="capabilities" role="status"></small>
           </div>
         </section>
       </div>

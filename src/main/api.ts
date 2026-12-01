@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto"
 import { LanguageDef, languagePromptName } from "./languages"
-import { findModel, GO_ENDPOINTS } from "./models"
+import { findModel, GO_ENDPOINTS, isBuiltinEndpoint } from "./models"
+import { legacyProtocol, Protocol } from "./services"
+export { modelKind } from "./services"
+export type { Protocol as ProviderKind } from "./services"
 
 export interface TranslationResult {
   detected_language: string
@@ -15,12 +18,12 @@ export interface MathResult {
   raw?: string
 }
 
-export type ProviderKind = "openai" | "anthropic"
-
 export interface VisionCallOpts {
   apiKey: string
   model: string
   endpoint?: string
+  protocol?: Protocol
+  custom?: boolean
   quickMode?: boolean
   maxTokens?: number
   signal?: AbortSignal
@@ -35,16 +38,10 @@ interface ModelReply {
 
 const CLIENT_USER_AGENT = `MMTranslator/${require("../../package.json").version}`
 
-// Older custom endpoints may still serve models removed from the Go catalog.
-const LEGACY_MESSAGES_MODELS = ["minimax-m2.7", "minimax-m2.5", "qwen3.7-max", "qwen3.6-plus", "qwen3.5-plus"]
-
-export function modelKind(model: string): ProviderKind {
-  return findModel(model)?.protocol ?? (LEGACY_MESSAGES_MODELS.includes(model) ? "anthropic" : "openai")
-}
-
 function quickModeParams(opts: VisionCallOpts): Record<string, unknown> {
-  if (!opts.quickMode) return {}
-  const quick = findModel(opts.model)?.quick ?? "none"
+  if (!opts.quickMode || opts.custom) return {}
+  const quick = findModel(opts.model)?.quick
+  if (!quick) return {}
   if (quick === "disable-thinking") return { thinking: { type: "disabled" } }
   if (quick === "default") return {}
   return { reasoning_effort: quick }
@@ -123,9 +120,11 @@ async function callVision(
   prompt: string,
   opts: VisionCallOpts,
 ): Promise<ModelReply> {
-  const kind = modelKind(opts.model)
-  if (kind === "anthropic") return callAnthropicRaw(imageBase64, prompt, opts)
-  return callOpenAIRaw(imageBase64, prompt, opts)
+  const endpoint = opts.endpoint?.trim() || ""
+  const kind = opts.protocol ?? legacyProtocol(endpoint, opts.model)
+  const options = { ...opts, custom: opts.custom ?? !isBuiltinEndpoint(endpoint) }
+  if (kind === "anthropic") return callAnthropicRaw(imageBase64, prompt, options)
+  return callOpenAIRaw(imageBase64, prompt, options)
 }
 
 async function callOpenAIRaw(
@@ -140,7 +139,7 @@ async function callOpenAIRaw(
     messages: [
       {
         role: "user",
-        content: [
+        content: opts.custom && !imageBase64 ? prompt : [
           { type: "text", text: prompt },
           ...(imageBase64 ? [{
             type: "image_url",
@@ -151,11 +150,10 @@ async function callOpenAIRaw(
     ],
   }
   if (opts.maxTokens) body.max_tokens = opts.maxTokens
-  if (!findModel(opts.model)) body.temperature = 0
   const json = await postJson(
     endpoint,
     {
-      Authorization: `Bearer ${opts.apiKey}`,
+      ...(opts.apiKey ? { Authorization: `Bearer ${opts.apiKey}` } : {}),
       "Content-Type": "application/json",
     },
     body,

@@ -4,10 +4,11 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:"
     />
     <link rel="stylesheet" href="../theme.css" />
     <link rel="stylesheet" href="../result.css" />
+    <link rel="stylesheet" href="katex/katex.min.css" />
     <link rel="stylesheet" href="math.css" />
   </head>
   <body>
@@ -28,8 +29,15 @@
         </div>
       </div>
       <div id="error" role="alert" hidden></div>
-      <pre id="code"></pre>
+      <div id="comparison">
+        <section><h2>原始截图</h2><div class="pane"><img id="original" alt="本次数学 OCR 的截图" hidden /></div></section>
+        <section><h2>公式预览</h2><div class="pane" id="preview"></div></section>
+      </div>
+      <h2 id="sourceLabel">源码</h2>
+      <pre id="code" aria-labelledby="sourceLabel"></pre>
     </div>
+    <script src="katex/katex.min.js"></script>
+    <script src="katex/auto-render.min.js"></script>
     <script type="module" src="math.js"></script>
   </body>
 </html>

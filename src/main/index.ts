@@ -20,6 +20,8 @@ import {
   setSettings,
   resetSettings,
 } from "./store"
+import { activeService, CustomService } from "./services"
+import { probeService } from "./probe"
 import { MODELS, DEFAULT_MODEL } from "./models"
 import {
   cycleLanguage,
@@ -50,6 +52,7 @@ interface OverlayResultData {
 }
 
 interface MathResultData {
+  imageBase64?: string
   markdown: string
   latex: string
   loading?: boolean
@@ -226,6 +229,8 @@ function updateTrayMenu() {
   const s = getSettings()
   const src = findLanguage(s.sourceLanguages, s.currentSourceId)
   const tgt = findLanguage(s.targetLanguages, s.currentTargetId)
+  const custom = s.service === "custom"
+  const model = custom ? s.customService.model : s.model
   const menu = Menu.buildFromTemplate([
     { label: `源语言: ${src.name}`, enabled: false },
     { label: `目标语言: ${tgt.name}`, enabled: false },
@@ -247,7 +252,8 @@ function updateTrayMenu() {
       click: () => toggleQuickMode(),
     },
     {
-      label: `模型: ${s.model} — 点击切换`,
+      label: custom ? `自定义模型: ${model}` : `模型: ${model} — 点击切换`,
+      enabled: !custom,
       click: () => cycleModel(),
     },
     {
@@ -271,7 +277,7 @@ function updateTrayMenu() {
   tray.setImage(makeTrayIcon())
   tray.setContextMenu(menu)
   tray.setToolTip(
-    `截图翻译 · ${quickMode ? "快速" : "思考"} · ${s.model} · ${src.name} → ${tgt.name}`,
+    `截图翻译 · ${quickMode ? "快速" : "思考"} · ${model} · ${src.name} → ${tgt.name}`,
   )
 }
 
@@ -308,10 +314,15 @@ function registerShortcuts() {
   tryReg(s.shortcuts.cycleTarget, cycleTarget)
 }
 
+function needsGoKey(): boolean {
+  const s = getSettings()
+  return s.service !== "custom" && !s.goApiKey
+}
+
 function triggerScreenshot() {
   if (selectionInProgress) return
   console.log("[screenshot] Alt+S triggered, quickMode:", quickMode)
-  if (!getSettings().goApiKey) {
+  if (needsGoKey()) {
     console.log("[screenshot] no API key, opening settings")
     showNotification("未配置 API Key", "请先在设置中填入 OpenCode Go API Key。")
     openSettings()
@@ -356,7 +367,7 @@ async function triggerSelectionTranslation(): Promise<void> {
 function triggerMathCapture() {
   if (selectionInProgress) return
   console.log("[math] Alt+M triggered, quickMode:", quickMode)
-  if (!getSettings().goApiKey) {
+  if (needsGoKey()) {
     console.log("[math] no API key, opening settings")
     showNotification("未配置 API Key", "请先在设置中填入 OpenCode Go API Key。")
     openSettings()
@@ -390,10 +401,15 @@ function cycleSource() {
 }
 
 function cycleModel() {
-  const current = getSettings().model
+  const s = getSettings()
+  if (s.service === "custom") {
+    showNotification("当前使用自定义模型", "可在设置的“模型与服务”中修改模型 ID。", true)
+    return
+  }
+  const current = s.model
   const currentIndex = MODELS.findIndex(model => model.id === current)
   const next = MODELS[(currentIndex + 1) % MODELS.length].id
-  setSettings({ model: next })
+  setSettings({ model: next, endpoint: "" })
   console.log(`[model] switched from ${current} to ${next}`)
   updateTrayMenu()
   showNotification("模型已切换", next, true)
@@ -530,8 +546,8 @@ function showOverlayResult(r: OverlayResultData): void {
 function ensureMathWindow(): BrowserWindow {
   if (mathWindow && !mathWindow.isDestroyed()) return mathWindow
   mathWindow = new BrowserWindow({
-    width: 580,
-    height: 460,
+    width: 880,
+    height: 640,
     frame: false,
     transparent: false,
     resizable: true,
@@ -561,6 +577,8 @@ function ensureMathWindow(): BrowserWindow {
     }
   })
   mathWindow.on("closed", () => {
+    cancelMathRequest()
+    pendingMathData = null
     mathWindow = null
   })
   return mathWindow
@@ -618,22 +636,20 @@ async function onMathCaptured(
   showMathLoading(rect)
   try {
     const quick = quickMode
-    console.log("[onMathCaptured] calling API, model:", s.model, "quickMode:", quick)
     const res = await parseMath(base64, {
-      apiKey: s.goApiKey,
-      endpoint: s.endpoint,
-      model: s.model,
+      ...activeService(s),
       quickMode: quick,
       signal: controller.signal,
     })
     if (requestId !== mathRequestId) return
     console.log("[onMathCaptured] API result: md len:", res.markdown.length, "tex len:", res.latex.length)
-    showMathResult({ markdown: res.markdown, latex: res.latex })
+    showMathResult({ markdown: res.markdown, latex: res.latex, imageBase64: base64 })
   } catch (error: unknown) {
     if (requestId !== mathRequestId) return
     const message = errorMessage(error)
     console.error("[onMathCaptured] API error:", message)
     showMathResult({
+      imageBase64: base64,
       markdown: "",
       latex: "",
       error: message,
@@ -658,11 +674,8 @@ async function onCaptured(
     const src = findLanguage(s.sourceLanguages, s.currentSourceId)
     const tgt = findLanguage(s.targetLanguages, s.currentTargetId)
     const quick = quickMode
-    console.log("[onCaptured] calling API, model:", s.model, "src:", src.name, "tgt:", tgt.name, "quickMode:", quick)
     const res = await translateScreenshot(base64, src, tgt, {
-      apiKey: s.goApiKey,
-      endpoint: s.endpoint,
-      model: s.model,
+      ...activeService(s),
       quickMode: quick,
       signal: controller.signal,
     })
@@ -778,14 +791,14 @@ function setupIpc() {
     const src = s.sourceLanguages.find((language) => language.id === data.sourceId)
     const tgt = s.targetLanguages.find((language) => language.id === data.targetId)
     if (!src || !tgt) throw new Error("语言配置已变化，请重新打开翻译窗口")
-    if (!s.goApiKey) throw new Error("请先在设置中填写 OpenCode Go API Key，再重试")
+    if (s.service !== "custom" && !s.goApiKey) throw new Error("请先在设置中填写 OpenCode Go API Key，再重试")
     cancelTranslationRequest()
     const requestId = translationRequestId
     const controller = new AbortController()
     translationAbortController = controller
     try {
       const result = await translateText(data.text, src, tgt, {
-        apiKey: s.goApiKey, endpoint: s.endpoint, model: s.model,
+        ...activeService(s),
         quickMode, signal: controller.signal,
       })
       return requestId === translationRequestId ? result : null
@@ -841,6 +854,10 @@ function setupIpc() {
     assertWindowSender(event.sender, settingsWindow)
     return settingsForRenderer()
   })
+  ipcMain.handle("settings:probe", (event, config: CustomService) => {
+    assertWindowSender(event.sender, settingsWindow)
+    return probeService(config)
+  })
   ipcMain.handle("settings:set", async (event, patch: unknown) => {
     assertWindowSender(event.sender, settingsWindow)
     return queueSettingsChange(() => setSettings(patch))
@@ -881,7 +898,7 @@ app.whenReady().then(async () => {
   registerShortcuts()
 
   // First-run: prompt for API key
-  if (!getSettings().goApiKey) {
+  if (needsGoKey()) {
     openSettings()
   }
 

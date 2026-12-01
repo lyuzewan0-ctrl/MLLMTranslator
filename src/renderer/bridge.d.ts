@@ -4,7 +4,19 @@ interface LanguageDef {
   english: string
 }
 
+interface ServiceCapabilities { text: boolean; vision: boolean }
+
+interface CustomService {
+  endpoint: string
+  apiKey: string
+  model: string
+  protocol: "openai" | "anthropic"
+  capabilities: ServiceCapabilities | null
+}
+
 interface RendererSettings {
+  service: "go" | "custom"
+  customService: CustomService
   goApiKey: string
   model: string
   availableModels: { id: string; name: string }[]
@@ -47,6 +59,7 @@ interface OverlayResultData {
 }
 
 interface MathResultData {
+  imageBase64?: string
   markdown: string
   latex: string
   loading?: boolean
@@ -81,6 +94,7 @@ interface BridgeApi {
     onResult(cb: (result: MathResultData) => void): void
   }
   settings: {
+    probe(config: CustomService): Promise<ServiceCapabilities & { textError: string; visionError: string }>
     get(): Promise<RendererSettings>
     set(patch: Partial<RendererSettings>): Promise<RendererSettings>
     reset(): Promise<RendererSettings>

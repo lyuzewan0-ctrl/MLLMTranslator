@@ -25,4 +25,12 @@ const assetsSrc = path.join(root, "assets")
 const assetsDest = path.join(dist, "assets")
 if (fs.existsSync(assetsSrc)) copyDir(assetsSrc, assetsDest)
 
+const katexDir = path.dirname(require.resolve("katex/dist/katex.min.js"))
+const vendor = path.join(dist, "renderer", "math", "katex")
+fs.mkdirSync(vendor, { recursive: true })
+for (const file of ["katex.min.js", "katex.min.css", "contrib/auto-render.min.js"]) {
+  fs.copyFileSync(path.join(katexDir, file), path.join(vendor, path.basename(file)))
+}
+fs.cpSync(path.join(katexDir, "fonts"), path.join(vendor, "fonts"), { recursive: true })
+
 console.log("assets copied")

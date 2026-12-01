@@ -53,6 +53,8 @@ function setup() {
     "./autostart": { syncLinuxAutoStart: async () => {} },
     "./store": { getSettings: () => structuredClone(settings), setSettings: (patch) => Object.assign(settings, patch) },
     "./models": require("../dist/main/models"),
+    "./services": require("../dist/main/services"),
+    "./probe": require("../dist/main/probe"),
     "./languages": { findLanguage: (list, id) => list.find((l) => l.id === id) },
     "./selection": { captureSelectedText: () => new Promise((resolve, reject) => captures.push({ resolve, reject })) },
     "./api": { translateText: (text, source, target, opts) => new Promise((resolve, reject) => requests.push({ text, source, target, opts, resolve, reject })) },
@@ -115,6 +117,22 @@ test("translation IPC validates sender and draft, supersedes requests, and cance
   h.requests[2].resolve({ translated: "关闭后的结果" })
   assert.equal(await third, null)
   assert.equal(await translate(event, input), null)
+})
+
+test("selection shortcut uses the custom service with an empty Go key", async () => {
+  const h = setup()
+  Object.assign(h.settings, { service: "custom", goApiKey: "", customService: {
+    model: "minimax-m3", protocol: "openai", apiKey: "custom-key", endpoint: "http://localhost:8080/v1",
+  } })
+  const { event, input } = await open(h)
+  const translation = h.handlers.get("overlay:translate")(event, input)
+  const [request] = h.requests
+  assert.equal(request.text, "Selected text")
+  assert.equal(request.opts.endpoint, "http://localhost:8080/v1/chat/completions")
+  assert.equal(request.opts.protocol, "openai")
+  assert.equal(request.opts.apiKey, "custom-key")
+  request.resolve({ translated: "选中的文字" })
+  assert.equal((await translation).translated, "选中的文字")
 })
 
 test("failed selection opens an empty editor and repeated shortcuts do not overlap copies", async () => {

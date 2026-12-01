@@ -8,6 +8,59 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
 const apiKey = $("apiKey") as HTMLInputElement
 const model = $("model") as HTMLSelectElement
 const endpoint = $("endpoint") as HTMLInputElement
+const service = $<HTMLSelectElement>("service")
+const protocol = $<HTMLSelectElement>("protocol")
+const customKey = $<HTMLInputElement>("customKey")
+const customModel = $<HTMLInputElement>("customModel")
+const probe = $<HTMLButtonElement>("probe")
+let capabilities: ServiceCapabilities | null = null
+let probeVersion = 0
+let savedGoModel = ""
+
+function customDraft(): CustomService {
+  return {
+    endpoint: endpoint.value.trim(), apiKey: customKey.value.trim(), model: customModel.value.trim(),
+    protocol: protocol.value === "anthropic" ? "anthropic" : "openai", capabilities,
+  }
+}
+
+function showCapabilities(detail = "") {
+  const label = capabilities
+    ? [capabilities.text ? "划词翻译可用" : "划词翻译测试未通过",
+       capabilities.vision ? "截图翻译可用" : "截图翻译测试未通过"].join("；")
+    : "尚未测试。测试会向当前地址发送内置短文和小图。"
+  $("capabilities").textContent = [label, detail].filter(Boolean).join("\n")
+}
+
+function showService() {
+  $("goConfig").hidden = service.value === "custom"
+  $("customConfig").hidden = service.value !== "custom"
+}
+service.addEventListener("change", showService)
+$("customConfig").addEventListener("input", () => {
+  probeVersion++
+  capabilities = null
+  probe.disabled = false
+  showCapabilities()
+})
+probe.addEventListener("click", async () => {
+  const version = ++probeVersion
+  probe.disabled = true
+  $("capabilities").textContent = "正在测试文本与视觉能力…"
+  try {
+    const result = await bridge.settings.probe(customDraft())
+    if (version !== probeVersion) return
+    capabilities = { text: result.text, vision: result.vision }
+    showCapabilities([result.textError, result.visionError].filter(Boolean).join("\n"))
+  } catch (error) {
+    if (version === probeVersion) {
+      capabilities = null
+      $("capabilities").textContent = error instanceof Error ? error.message : String(error)
+    }
+  } finally {
+    if (version === probeVersion) probe.disabled = false
+  }
+})
 const scScreenshot = $("scScreenshot") as HTMLInputElement
 const scSelection = $("scSelection") as HTMLInputElement
 const scMath = $("scMath") as HTMLInputElement
@@ -63,7 +116,17 @@ async function load() {
     model.add(new Option(s.model, s.model))
   }
   model.value = s.model
-  endpoint.value = s.endpoint
+  savedGoModel = s.model
+  service.value = s.service
+  endpoint.value = s.customService.endpoint
+  customKey.value = s.customService.apiKey
+  customModel.value = s.customService.model
+  protocol.value = s.customService.protocol
+  capabilities = s.customService.capabilities
+  probeVersion++
+  probe.disabled = false
+  showService()
+  showCapabilities()
   autoStartSection.hidden = !s.autoStartSupported
   autoStart.checked = s.autoStart
   scScreenshot.value = s.shortcuts.screenshot
@@ -84,7 +147,9 @@ async function save() {
   const patch: Partial<RendererSettings> = {
     goApiKey: apiKey.value.trim(),
     model: model.value,
-    endpoint: endpoint.value.trim(),
+    service: service.value === "custom" ? "custom" : "go",
+    customService: customDraft(),
+    ...(model.value !== savedGoModel ? { endpoint: "" } : {}),
     launchAtLogin: launchAtLogin.checked,
     currentSourceId: curSource.value,
     currentTargetId: curTarget.value,
@@ -103,6 +168,7 @@ async function save() {
   }
   if (!autoStartSection.hidden) patch.autoStart = autoStart.checked
   await bridge.settings.set(patch)
+  savedGoModel = patch.model!
   statusEl.classList.remove("error")
   statusEl.textContent = "设置已保存"
 }
@@ -123,5 +189,5 @@ $("goLink").addEventListener("click", (e) => {
 
 document.querySelector("main")!.addEventListener("input", () => { statusEl.textContent = "" })
 void load().then(() => {
-  if (!apiKey.value && document.activeElement === document.body) showPage("services")
+  if (service.value === "go" && !apiKey.value && document.activeElement === document.body) showPage("services")
 }).catch(showError)

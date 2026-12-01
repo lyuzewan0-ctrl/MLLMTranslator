@@ -27,6 +27,7 @@ const api = {
     setFormat: (format: string) => ipcRenderer.send("math:set-format", format),
     onResult: (
       cb: (r: {
+        imageBase64?: string
         markdown: string
         latex: string
         loading?: boolean
@@ -36,6 +37,7 @@ const api = {
     ) => ipcRenderer.on("math:result", (_e, r) => cb(r)),
   },
   settings: {
+    probe: (config: unknown) => ipcRenderer.invoke("settings:probe", config),
     get: () => ipcRenderer.invoke("settings:get"),
     set: (patch: unknown) => ipcRenderer.invoke("settings:set", patch),
     reset: () => ipcRenderer.invoke("settings:reset"),

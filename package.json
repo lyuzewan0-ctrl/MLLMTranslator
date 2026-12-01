@@ -1,7 +1,7 @@
 {
   "name": "screenshot-translator",
-  "version": "0.3.3",
-  "description": "Multimodal screenshot translator using OpenCode Go",
+  "version": "0.4.0",
+  "description": "Screenshot and selection translation with visual math OCR proofreading",
   "main": "dist/main/index.js",
   "desktopName": "ScreenshotTranslator.desktop",
   "author": "Screenshot Translator Contributors",
@@ -25,7 +25,8 @@
     "pack:linux": "npm run build && electron-builder --linux dir --x64"
   },
   "dependencies": {
-    "electron-store": "8.2.0"
+    "electron-store": "8.2.0",
+    "katex": "0.16.28"
   },
   "devDependencies": {
     "@types/node": "22.10.2",
@@ -33,9 +34,9 @@
     "electron-builder": "26.15.3",
     "typescript": "5.6.3"
   },
-  "homepage": "https://github.com/lyuzewan0-ctrl/translator",
+  "homepage": "https://github.com/lyuzewan0-ctrl/MLLMTranslator",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lyuzewan0-ctrl/translator.git"
+    "url": "https://github.com/lyuzewan0-ctrl/MLLMTranslator.git"
   }
 }
