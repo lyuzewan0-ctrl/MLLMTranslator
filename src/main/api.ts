@@ -28,6 +28,11 @@ export interface VisionCallOpts {
 
 type JsonRecord = Record<string, unknown>
 
+interface ModelReply {
+  content: string
+  truncated: boolean
+}
+
 const CLIENT_USER_AGENT = `MMTranslator/${require("../../package.json").version}`
 
 // Older custom endpoints may still serve models removed from the Go catalog.
@@ -80,8 +85,8 @@ export async function translateScreenshot(
   opts: VisionCallOpts,
 ): Promise<TranslationResult> {
   const prompt = buildPrompt(source, target)
-  const content = await callVision(imageBase64, prompt, opts)
-  return parseTranslation(content)
+  const reply = await callVision(imageBase64, prompt, opts)
+  return parseTranslation(reply)
 }
 
 export async function parseMath(
@@ -89,7 +94,7 @@ export async function parseMath(
   opts: VisionCallOpts,
 ): Promise<MathResult> {
   const prompt = buildMathPrompt()
-  const content = await callVision(imageBase64, prompt, {
+  const { content } = await callVision(imageBase64, prompt, {
     ...opts,
     maxTokens: opts.maxTokens ?? 4096,
   })
@@ -109,18 +114,15 @@ export async function translateText(
     'Return ONLY a JSON object with "detected_language" (language name in English) and "translated".',
     `Source text (JSON string): ${JSON.stringify(text)}`,
   ].join("\n")
-  const content = await callVision(undefined, prompt, opts)
-  const result = parseTranslation(content)
-  if (!result.translated.trim()) throw new Error("API 未返回有效译文，请重试")
-  // The user's text is authoritative; never replace it with model-generated OCR.
-  return { ...result, recognized: text }
+  const reply = await callVision(undefined, prompt, opts)
+  return parseTranslation(reply, text)
 }
 
 async function callVision(
   imageBase64: string | undefined,
   prompt: string,
   opts: VisionCallOpts,
-): Promise<string> {
+): Promise<ModelReply> {
   const kind = modelKind(opts.model)
   if (kind === "anthropic") return callAnthropicRaw(imageBase64, prompt, opts)
   return callOpenAIRaw(imageBase64, prompt, opts)
@@ -130,7 +132,7 @@ async function callOpenAIRaw(
   imageBase64: string | undefined,
   prompt: string,
   opts: VisionCallOpts,
-): Promise<string> {
+): Promise<ModelReply> {
   const endpoint = resolveEndpoint(opts.endpoint, GO_ENDPOINTS.openai)
   const body: Record<string, unknown> = {
     model: opts.model,
@@ -162,19 +164,19 @@ async function callOpenAIRaw(
   const choices = Array.isArray(json.choices) ? json.choices : []
   const firstChoice = asRecord(choices[0])
   const message = asRecord(firstChoice?.message)
-  return textContent(message?.content)
+  return { content: textContent(message?.content), truncated: firstChoice?.finish_reason === "length" }
 }
 
 async function callAnthropicRaw(
   imageBase64: string | undefined,
   prompt: string,
   opts: VisionCallOpts,
-): Promise<string> {
+): Promise<ModelReply> {
   const endpoint = resolveEndpoint(opts.endpoint, GO_ENDPOINTS.anthropic)
   const body: Record<string, unknown> = {
     model: opts.model,
     ...quickModeParams(opts),
-    max_tokens: opts.maxTokens ?? 1024,
+    max_tokens: opts.maxTokens ?? 8192,
     messages: [
       {
         role: "user",
@@ -202,7 +204,7 @@ async function callAnthropicRaw(
     body,
     opts.signal,
   )
-  return textContent(json.content).trim()
+  return { content: textContent(json.content), truncated: json.stop_reason === "max_tokens" }
 }
 
 function resolveEndpoint(endpoint: string | undefined, fallback: string): string {
@@ -372,21 +374,25 @@ function stringField(
   return typeof candidate === "string" ? candidate : fallback
 }
 
-function parseTranslation(content: string): TranslationResult {
-  const raw = content.trim()
+function parseTranslation(reply: ModelReply, sourceText?: string): TranslationResult {
+  if (reply.truncated) {
+    throw new Error("翻译达到模型输出上限，请分段翻译")
+  }
+  const raw = reply.content.trim()
   const parsed = extractJsonObject(raw)
-  if (parsed && typeof parsed === "object") {
-    return {
-      detected_language: stringField(parsed, "detected_language", "unknown"),
-      recognized: stringField(parsed, "recognized"),
-      translated: stringField(parsed, "translated"),
-      raw,
-    }
+  const recognized = sourceText ?? parsed?.recognized
+  const translated = parsed?.translated
+  if (!parsed || typeof recognized !== "string" || typeof translated !== "string") {
+    throw new Error("API 未返回有效译文，回复格式不完整，请重试")
+  }
+  // A blank screenshot may legitimately yield two empty strings.
+  if (Boolean(recognized.trim()) !== Boolean(translated.trim()) || (sourceText !== undefined && !translated.trim())) {
+    throw new Error("API 未返回有效译文，请重试")
   }
   return {
-    detected_language: "unknown",
-    recognized: raw,
-    translated: "",
+    detected_language: stringField(parsed, "detected_language", "unknown"),
+    recognized,
+    translated,
     raw,
   }
 }
