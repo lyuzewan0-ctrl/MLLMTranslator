@@ -61,13 +61,95 @@ probe.addEventListener("click", async () => {
     if (version === probeVersion) probe.disabled = false
   }
 })
-const scScreenshot = $("scScreenshot") as HTMLInputElement
-const scSelection = $("scSelection") as HTMLInputElement
-const scMath = $("scMath") as HTMLInputElement
-const scQuick = $("scQuick") as HTMLInputElement
-const scModel = $("scModel") as HTMLInputElement
-const scSource = $("scSource") as HTMLInputElement
-const scTarget = $("scTarget") as HTMLInputElement
+const shortcutInputs = {
+  screenshot: $<HTMLInputElement>("scScreenshot"),
+  selection: $<HTMLInputElement>("scSelection"),
+  math: $<HTMLInputElement>("scMath"),
+  quickScreenshot: $<HTMLInputElement>("scQuick"),
+  cycleModel: $<HTMLInputElement>("scModel"),
+  cycleSource: $<HTMLInputElement>("scSource"),
+  cycleTarget: $<HTMLInputElement>("scTarget"),
+}
+const shortcutActions = Object.keys(shortcutInputs) as (keyof ShortcutConfig)[]
+let savedShortcuts: ShortcutConfig
+let checkVersion = 0
+let checkTimer: number | undefined
+const shortcutLabels = {
+  available: "可用", disabled: "未设置", duplicate: "重复", invalid: "格式无效", unavailable: "不可用",
+}
+
+function shortcutDraft(): ShortcutConfig {
+  const draft = {} as ShortcutConfig
+  for (const action of shortcutActions) draft[action] = shortcutInputs[action].value.trim()
+  return draft
+}
+
+for (const action of shortcutActions) {
+  const input = shortcutInputs[action]
+  const state = document.createElement("span")
+  state.id = input.id + "State"
+  state.className = "binding-state"
+  state.setAttribute("role", "status")
+  input.setAttribute("aria-describedby", state.id)
+  input.maxLength = 128
+  const suggestion = document.createElement("button")
+  suggestion.id = input.id + "Suggestion"
+  suggestion.hidden = true
+  suggestion.addEventListener("click", () => {
+    input.value = suggestion.value
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+    input.focus()
+  })
+  input.after(state, suggestion)
+  input.addEventListener("input", () => scheduleCheck(input))
+}
+
+function scheduleCheck(edited?: HTMLInputElement) {
+  clearTimeout(checkTimer)
+  const version = ++checkVersion
+  if ($("shortcuts").hidden) return
+  // Keep other rows in place while the user types, including their suggestions.
+  if (edited) {
+    const state = $(edited.id + "State")
+    state.textContent = "检测中…"
+    state.dataset.status = ""
+    $(edited.id + "Suggestion").hidden = true
+    edited.removeAttribute("aria-invalid")
+  }
+  checkTimer = window.setTimeout(async () => {
+    try {
+      const report = await bridge.settings.checkShortcuts(shortcutDraft())
+      if (version !== checkVersion) return
+      for (const action of shortcutActions) {
+        const input = shortcutInputs[action]
+        const { status, suggestion } = report[action]
+        const state = $(input.id + "State")
+        state.dataset.status = status
+        state.textContent = shortcutLabels[status]
+        input.setAttribute("aria-invalid", String(status !== "available" && status !== "disabled"))
+        const button = $<HTMLButtonElement>(input.id + "Suggestion")
+        button.hidden = !suggestion
+        if (suggestion) {
+          button.value = suggestion
+          button.textContent = "改用 " + suggestion
+        }
+      }
+    } catch (error) {
+      if (version !== checkVersion) return
+      for (const input of Object.values(shortcutInputs)) {
+        const state = $(input.id + "State")
+        state.textContent = "检测失败"
+        state.dataset.status = ""
+        input.removeAttribute("aria-invalid")
+        $(input.id + "Suggestion").hidden = true
+      }
+      showError(error)
+    }
+  }, edited ? 220 : 0)
+}
+
+window.addEventListener("focus", () => scheduleCheck())
+$("recheck").addEventListener("click", () => scheduleCheck())
 const curSource = $("curSource") as HTMLSelectElement
 const curTarget = $("curTarget") as HTMLSelectElement
 const mathFormat = $("mathFormat") as HTMLSelectElement
@@ -85,6 +167,7 @@ function showPage(id: string) {
     else button.setAttribute("aria-current", "page")
   }
   document.querySelector("main")!.scrollTop = 0
+  scheduleCheck()
 }
 
 for (const button of navigation) {
@@ -129,13 +212,9 @@ async function load() {
   showCapabilities()
   autoStartSection.hidden = !s.autoStartSupported
   autoStart.checked = s.autoStart
-  scScreenshot.value = s.shortcuts.screenshot
-  scSelection.value = s.shortcuts.selection
-  scMath.value = s.shortcuts.math || ""
-  scQuick.value = s.shortcuts.quickScreenshot || ""
-  scModel.value = s.shortcuts.cycleModel || ""
-  scSource.value = s.shortcuts.cycleSource
-  scTarget.value = s.shortcuts.cycleTarget
+  savedShortcuts = s.shortcuts
+  for (const action of shortcutActions) shortcutInputs[action].value = s.shortcuts[action]
+  scheduleCheck()
   fillSelect(curSource, s.sourceLanguages, s.currentSourceId)
   fillSelect(curTarget, s.targetLanguages, s.currentTargetId)
   mathFormat.value = s.math?.outputFormat || "md"
@@ -144,6 +223,7 @@ async function load() {
 }
 
 async function save() {
+  const shortcuts = shortcutDraft()
   const patch: Partial<RendererSettings> = {
     goApiKey: apiKey.value.trim(),
     model: model.value,
@@ -156,19 +236,28 @@ async function save() {
     math: {
       outputFormat: (mathFormat.value as "md" | "tex") || "md",
     },
-    shortcuts: {
-      screenshot: scScreenshot.value.trim(),
-      selection: scSelection.value.trim(),
-      math: scMath.value.trim(),
-      quickScreenshot: scQuick.value.trim(),
-      cycleModel: scModel.value.trim(),
-      cycleSource: scSource.value.trim(),
-      cycleTarget: scTarget.value.trim(),
-    },
+    shortcuts,
   }
   if (!autoStartSection.hidden) patch.autoStart = autoStart.checked
-  await bridge.settings.set(patch)
+  const edited = shortcutActions.filter(action => shortcuts[action] !== savedShortcuts[action])
+  if (edited.length) {
+    const report = await bridge.settings.checkShortcuts(shortcuts)
+    const problem = edited.find(action => !["available", "disabled"].includes(report[action].status))
+    if (problem) {
+      showPage("shortcuts")
+      shortcutInputs[problem].focus()
+      showError("快捷键不可用，请修改或留空后再保存。")
+      return
+    }
+  }
+  const result = await bridge.settings.set(patch)
+  savedShortcuts = result.shortcuts
   savedGoModel = patch.model!
+  scheduleCheck()
+  if (result.failedShortcuts.length) {
+    showError("设置已保存，未生效的快捷键有 " + result.failedShortcuts.join("、"))
+    return
+  }
   statusEl.classList.remove("error")
   statusEl.textContent = "设置已保存"
 }

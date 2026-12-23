@@ -15,11 +15,15 @@ import {
 } from "electron"
 import path from "node:path"
 import fs from "node:fs"
+import { isDeepStrictEqual } from "node:util"
 import {
+  DEFAULT_SETTINGS,
   getSettings,
   setSettings,
   resetSettings,
 } from "./store"
+import { accelerator, checkShortcuts, shortcutId } from "./shortcuts"
+import type { ShortcutConfig } from "../shared/shortcuts"
 import { activeService, CustomService } from "./services"
 import { probeService } from "./probe"
 import { MODELS, DEFAULT_MODEL } from "./models"
@@ -92,6 +96,8 @@ if (IS_LINUX && process.env.XDG_SESSION_TYPE?.toLowerCase() === "x11") {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
+  // app.quit() does not prevent whenReady from resolving in a second process.
+  void app.whenReady().then(startApplication)
   app.on("second-instance", () => {
     if (app.isReady()) openSettings()
   })
@@ -101,6 +107,7 @@ let tray: Tray | null = null
 let overlayWindow: BrowserWindow | null = null
 let mathWindow: BrowserWindow | null = null
 let settingsWindow: BrowserWindow | null = null
+let failedShortcuts: string[] = []
 let pendingOverlayData: OverlayResultData | null = null
 let pendingMathData: MathResultData | null = null
 let translationRequestId = 0
@@ -150,6 +157,7 @@ function showNotification(title: string, body: string, silent = false): void {
 function settingsForRenderer() {
   return {
     ...getSettings(),
+    failedShortcuts,
     availableModels: MODELS.map(({ id, name }) => ({ id, name })),
     defaultModel: DEFAULT_MODEL,
     autoStartSupported: IS_LINUX,
@@ -178,7 +186,9 @@ async function applySettingsChange(
     }
   }
 
-  registerShortcuts()
+  if (failedShortcuts.length || !isDeepStrictEqual(previous.shortcuts, result.shortcuts)) {
+    registerShortcuts()
+  }
   updateTrayMenu()
   syncLaunchAtLogin(result.launchAtLogin)
   return settingsForRenderer()
@@ -283,35 +293,34 @@ function updateTrayMenu() {
 
 function registerShortcuts() {
   const s = getSettings()
+  const failures: string[] = []
   globalShortcut.unregisterAll()
-  const tryReg = (accel: string, fn: () => void): boolean => {
-    if (!accel) return false
+  const tryReg = (value: string, fn: () => void) => {
+    const accel = accelerator(value)
+    if (!accel) return
     let ok = false
     try {
-      ok = globalShortcut.register(accel, fn)
+      ok = !!shortcutId(accel) && globalShortcut.register(accel, fn)
     } catch (error: unknown) {
       console.error(`[shortcut] register ${accel} threw:`, errorMessage(error))
     }
     console.log(`[shortcut] register ${accel}: ${ok ? "OK" : "FAILED"}`)
-    if (!ok) {
-      showNotification(
-        "快捷键注册失败",
-        `无法注册: ${accel}，可能已被占用或格式无效。请在设置中修改。`,
-      )
-    }
-    return ok
+    if (!ok) failures.push(accel)
   }
   tryReg(s.shortcuts.screenshot, triggerScreenshot)
   tryReg(s.shortcuts.selection, () => void triggerSelectionTranslation())
-  if (s.shortcuts.quickScreenshot && s.shortcuts.quickScreenshot !== s.shortcuts.screenshot) {
-    tryReg(s.shortcuts.quickScreenshot, toggleQuickMode)
-  }
-  if (s.shortcuts.math && s.shortcuts.math !== s.shortcuts.screenshot) {
-    tryReg(s.shortcuts.math, triggerMathCapture)
-  }
+  tryReg(s.shortcuts.quickScreenshot, toggleQuickMode)
+  tryReg(s.shortcuts.math, triggerMathCapture)
   tryReg(s.shortcuts.cycleModel, cycleModel)
   tryReg(s.shortcuts.cycleSource, cycleSource)
   tryReg(s.shortcuts.cycleTarget, cycleTarget)
+  if (failures.length && !isDeepStrictEqual(failures, failedShortcuts)) {
+    showNotification(
+      `${failures.length} 个快捷键未生效`,
+      `${failures.join("、")}。请在设置的“快捷键”页查看冲突和推荐组合。`,
+    )
+  }
+  failedShortcuts = failures
 }
 
 function needsGoKey(): boolean {
@@ -732,9 +741,6 @@ function openSettings() {
   loadRenderer(settingsWindow, "settings")
   settingsWindow.on("closed", () => {
     settingsWindow = null
-    // re-register shortcuts in case they changed
-    registerShortcuts()
-    updateTrayMenu()
   })
 }
 
@@ -854,6 +860,10 @@ function setupIpc() {
     assertWindowSender(event.sender, settingsWindow)
     return settingsForRenderer()
   })
+  ipcMain.handle("settings:check-shortcuts", (event, draft: ShortcutConfig) => {
+    assertWindowSender(event.sender, settingsWindow)
+    return checkShortcuts(globalShortcut, draft, DEFAULT_SETTINGS.shortcuts)
+  })
   ipcMain.handle("settings:probe", (event, config: CustomService) => {
     assertWindowSender(event.sender, settingsWindow)
     return probeService(config)
@@ -884,7 +894,7 @@ function syncLaunchAtLogin(enabled: boolean): void {
   })
 }
 
-app.whenReady().then(async () => {
+async function startApplication() {
   try {
     syncLaunchAtLogin(getSettings().launchAtLogin)
     await syncLinuxAutoStart(getSettings().autoStart)
@@ -905,7 +915,7 @@ app.whenReady().then(async () => {
   app.on("activate", () => {
     openSettings()
   })
-})
+}
 
 app.on("will-quit", () => {
   globalShortcut.unregisterAll()

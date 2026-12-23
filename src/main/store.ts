@@ -1,21 +1,12 @@
 import Store from "electron-store"
 import { EMPTY_CUSTOM, legacyProtocol, customEndpoint, CustomService } from "./services"
 import { DEFAULT_MODEL, findModel, isBuiltinEndpoint } from "./models"
+import type { ShortcutConfig } from "../shared/shortcuts"
 import {
   BUILTIN_SOURCE_LANGUAGES,
   BUILTIN_TARGET_LANGUAGES,
   LanguageDef,
 } from "./languages"
-
-export interface ShortcutConfig {
-  screenshot: string
-  selection: string
-  quickScreenshot: string
-  math: string
-  cycleModel: string
-  cycleSource: string
-  cycleTarget: string
-}
 
 export type MathOutputFormat = "md" | "tex"
 

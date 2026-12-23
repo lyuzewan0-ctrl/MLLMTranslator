@@ -14,6 +14,9 @@ interface CustomService {
   capabilities: ServiceCapabilities | null
 }
 
+type ShortcutConfig = import("../shared/shortcuts").ShortcutConfig
+type ShortcutReport = import("../shared/shortcuts").ShortcutReport
+
 interface RendererSettings {
   service: "go" | "custom"
   customService: CustomService
@@ -30,15 +33,8 @@ interface RendererSettings {
   targetLanguages: LanguageDef[]
   currentSourceId: string
   currentTargetId: string
-  shortcuts: {
-    screenshot: string
-    selection: string
-    quickScreenshot: string
-    math: string
-    cycleModel: string
-    cycleSource: string
-    cycleTarget: string
-  }
+  shortcuts: ShortcutConfig
+  failedShortcuts: string[]
   math: { outputFormat: "md" | "tex" }
 }
 
@@ -94,6 +90,7 @@ interface BridgeApi {
     onResult(cb: (result: MathResultData) => void): void
   }
   settings: {
+    checkShortcuts(shortcuts: ShortcutConfig): Promise<ShortcutReport>
     probe(config: CustomService): Promise<ServiceCapabilities & { textError: string; visionError: string }>
     get(): Promise<RendererSettings>
     set(patch: Partial<RendererSettings>): Promise<RendererSettings>

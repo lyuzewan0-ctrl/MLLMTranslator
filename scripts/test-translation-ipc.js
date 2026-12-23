@@ -6,10 +6,11 @@ const fs = require("node:fs")
 const path = require("node:path")
 const vm = require("node:vm")
 
-function setup() {
+function setup({ primary = true, blocked = new Set() } = {}) {
   const handlers = new Map()
   const events = new Map()
   const shortcuts = new Map()
+  const notifications = []
   const windows = []
   const requests = []
   const captures = []
@@ -24,6 +25,7 @@ function setup() {
       windows.push(this)
     }
     loadFile() { return Promise.resolve() }
+    removeMenu() {}
     show() { this.visible = true }
     hide() { this.visible = false }
     isVisible() { return this.visible }
@@ -36,22 +38,37 @@ function setup() {
     moveTop() {}
   }
   const app = new EventEmitter()
-  Object.assign(app, { setName() {}, setAppUserModelId() {}, setLoginItemSettings() {}, requestSingleInstanceLock: () => true, whenReady: () => Promise.resolve(), commandLine: { appendSwitch() {} } })
+  Object.assign(app, { setName() {}, setAppUserModelId() {}, setLoginItemSettings() {}, requestSingleInstanceLock: () => primary,
+    quit() { this.quitRequested = true }, isReady: () => true, whenReady: () => Promise.resolve(), commandLine: { appendSwitch() {} } })
   const electron = {
     app, BrowserWindow: Window,
     nativeTheme: { shouldUseDarkColors: false },
     Tray: class { setImage() {} setContextMenu() {} setToolTip() {} },
     Menu: { buildFromTemplate: (x) => x },
     nativeImage: { createFromDataURL: () => ({ addRepresentation() {}, isEmpty: () => false }) },
-    globalShortcut: { unregisterAll() {}, register: (key, fn) => { shortcuts.set(key, fn); return true } },
+    globalShortcut: {
+      unregisterAll: () => shortcuts.clear(),
+      isRegistered: key => shortcuts.has(key),
+      unregister: key => shortcuts.delete(key),
+      register(key, fn) {
+        if (blocked.has(key) || shortcuts.has(key)) return false
+        shortcuts.set(key, fn)
+        return true
+      },
+    },
     ipcMain: { on: (key, fn) => events.set(key, fn), handle: (key, fn) => handlers.set(key, fn) },
     screen: { getCursorScreenPoint: () => ({ x: 10, y: 10 }), getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }) },
-    Notification: { isSupported: () => false },
+    Notification: class {
+      static isSupported() { return true }
+      constructor(options) { this.options = options }
+      show() { notifications.push(this.options) }
+    },
   }
   const modules = {
     electron,
     "./autostart": { syncLinuxAutoStart: async () => {} },
-    "./store": { getSettings: () => structuredClone(settings), setSettings: (patch) => Object.assign(settings, patch) },
+    "./shortcuts": require("../dist/main/shortcuts"),
+    "./store": { DEFAULT_SETTINGS: structuredClone(settings), getSettings: () => structuredClone(settings), setSettings: (patch) => Object.assign(settings, patch) },
     "./models": require("../dist/main/models"),
     "./services": require("../dist/main/services"),
     "./probe": require("../dist/main/probe"),
@@ -65,9 +82,64 @@ function setup() {
     process: { platform: "win32", execPath: "test.exe" }, console: { log() {}, error() {} }, AbortController,
   })
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../dist/main/index.js"), "utf8"), context)
-  return { handlers, events, shortcuts, windows, requests, captures, settings }
+  return { app, notifications, handlers, events, shortcuts, windows, requests, captures, settings }
 }
 const tick = () => new Promise((resolve) => setImmediate(resolve))
+
+test("a secondary launch exits without registering shortcuts or installing IPC", async () => {
+  const h = setup({ primary: false })
+  await tick()
+  assert.equal(h.app.quitRequested, true)
+  assert.equal(h.handlers.size, 0)
+  assert.equal(h.shortcuts.size, 0)
+  assert.equal(h.notifications.length, 0)
+})
+
+test("shortcut conflicts share one notification and can be retried from settings", async () => {
+  const blocked = new Set(["Alt+S", "Alt+D"])
+  const h = setup({ blocked })
+  await tick()
+  assert.equal(h.notifications.length, 1)
+  assert.match(h.notifications[0].body, /Alt\+S、Alt\+D/)
+  h.app.emit("second-instance")
+  const event = { sender: h.windows[0].webContents }
+  const check = h.handlers.get("settings:check-shortcuts")
+  assert.throws(() => check({ sender: {} }, h.settings.shortcuts), /Unauthorized/)
+  const callback = h.shortcuts.get("Alt+K")
+  const report = check(event, h.settings.shortcuts)
+  assert.equal(report.cycleModel.status, "available")
+  assert.equal(report.screenshot.status, "unavailable")
+  assert.equal(report.screenshot.suggestion, "Ctrl+Alt+S")
+  assert.equal(h.shortcuts.size, 1)
+  assert.equal(h.shortcuts.get("Alt+K"), callback)
+  const save = h.handlers.get("settings:set")
+  assert.equal((await save(event, {})).failedShortcuts.length, 2)
+  assert.equal(h.notifications.length, 1)
+  blocked.clear()
+  assert.equal((await save(event, {})).failedShortcuts.length, 0)
+  assert.equal(h.shortcuts.size, 3)
+  const saved = h.shortcuts.get("Alt+S")
+  h.windows[0].emit("closed")
+  assert.equal(h.shortcuts.get("Alt+S"), saved)
+})
+
+test("shortcut drafts detect aliases and keep suggestions distinct from all draft bindings", async () => {
+  const h = setup({ blocked: new Set(["Ctrl+Alt+Shift+S"]) })
+  await tick()
+  h.app.emit("second-instance")
+  const check = draft => h.handlers.get("settings:check-shortcuts")({ sender: h.windows[0].webContents }, draft)
+  const report = check({ screenshot: "Alt+S", selection: "alt + s", cycleModel: "Alt+Control+S" })
+  assert.equal(report.selection.status, "duplicate")
+  assert.equal(report.screenshot.status, "duplicate")
+  assert.equal(report.screenshot.suggestion, "Alt+Shift+S")
+  assert.equal(report.selection.suggestion, "Ctrl+Shift+S")
+  const other = check({ screenshot: "Ctrl+A+B", selection: " ", cycleModel: "Ctrl+" })
+  assert.equal(other.screenshot.status, "invalid")
+  assert.equal(other.selection.status, "disabled")
+  assert.equal(other.cycleModel.status, "invalid")
+  assert.equal(h.shortcuts.size, 3)
+  assert.equal(h.notifications.length, 0)
+})
 
 test("model shortcut cycles through every built-in option and wraps", async () => {
   const { MODELS } = require("../dist/main/models")

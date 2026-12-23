@@ -37,6 +37,7 @@ const api = {
     ) => ipcRenderer.on("math:result", (_e, r) => cb(r)),
   },
   settings: {
+    checkShortcuts: (shortcuts: unknown) => ipcRenderer.invoke("settings:check-shortcuts", shortcuts),
     probe: (config: unknown) => ipcRenderer.invoke("settings:probe", config),
     get: () => ipcRenderer.invoke("settings:get"),
     set: (patch: unknown) => ipcRenderer.invoke("settings:set", patch),

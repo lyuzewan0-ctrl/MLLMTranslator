@@ -43,8 +43,25 @@ section p { margin: 0 0 12px; }
 .field { display: grid; gap: 8px; padding: 15px 18px; }
 .field label { display: flex; align-items: center; gap: 8px; }
 #capabilities { white-space: pre-line; overflow-wrap: anywhere; }
-.bindings .row { min-height: 52px; padding-block: 8px; }
-.bindings input { font-family: Consolas, monospace; }
+.binding-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.binding-heading h2 { margin: 0; }
+.bindings .row {
+  display: grid; grid-template-columns: 1fr minmax(146px, 40%) 66px;
+  gap: 5px 12px; min-height: 52px; padding-block: 8px;
+}
+.bindings input { width: 100%; max-width: none; font-family: Consolas, monospace; }
+.bindings input[aria-invalid="true"] { border-color: var(--error); }
+.binding-state { color: var(--muted); font-size: 12px; }
+.binding-state[data-status="available"] { color: var(--success); }
+.bindings input[aria-invalid="true"] + .binding-state { color: var(--error); }
+.binding-state::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px;
+  border-radius: 50%; background: currentColor; vertical-align: 1px;
+}
+.bindings button {
+  grid-column: 2 / -1; justify-self: start; min-height: 26px; padding: 2px 8px;
+  font-size: 12px; color: var(--accent);
+}
 .switch {
   appearance: none; flex: none; width: 40px; height: 21px; margin: 0;
   border: 1px solid var(--muted); border-radius: 20px; background: var(--control); cursor: pointer;
