@@ -1,4 +1,8 @@
-# 模型服务指南 · 0.6.0
+# 模型服务指南 · 0.7.0
+
+[English overview](../README.md#providers-privacy-and-costs) · [中文使用说明](../README.zh-CN.md)
+
+界面语言资源随应用安装。切换语言无需服务密钥，不会发送内容或产生 API 费用。
 
 ## 首次设置
 

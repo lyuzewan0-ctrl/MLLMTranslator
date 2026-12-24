@@ -1,311 +1,118 @@
+**English · [简体中文](README.zh-CN.md)**
+
 <p align="center">
-  <img src="assets/mmtranslator-icon.png" width="76" height="76" alt="MMTranslator 图标" />
+  <img src="assets/mmtranslator-icon.png" width="76" height="76" alt="MMTranslator icon" />
 </p>
 
 <h1 align="center">Screenshot Translator</h1>
 
-![从框选到校对：截取英文微积分笔记，查看中文译文、积分公式和 LaTeX 源码](docs/readme-banner.svg)
+![Example of English calculus notes translated into Simplified Chinese with an integral and LaTeX source](docs/readme-banner.svg)
 
-一款基于 **AI 多模态视觉能力**的桌面截图翻译与数学 OCR 工具，使用
-Electron + TypeScript 开发，支持 Windows 和 Ubuntu 24.04 LTS（GNOME/X11）。
+Capture a region of your screen to translate text or turn mathematics into Markdown and LaTeX. Edit the recognized text and translate it again, or check rendered equations against the original image. Screenshot Translator (MMTranslator) runs in the system tray on Windows and Linux.
 
-框选屏幕上的一段文字，即可查看原文和译文。框选带公式的笔记，可以对照原图检查
-上下标、分式和矩阵，再复制 Markdown 或 LaTeX 源码。
+[Released builds](https://github.com/lyuzewan0-ctrl/MLLMTranslator/releases/latest) · [Changelog](CHANGELOG.md) · [Contribute a language](docs/i18n.md)
 
-> [!TIP]
-> 新用户推荐 OpenRouter，国内用户可选 SiliconFlow 硅基流动。也支持 OpenCode Go、Vercel AI Gateway、OpenCode Zen / Console、自定义 API、Ollama 和 LM Studio。
-> 旧版服务与密钥会保留。详见[平台、费用与隐私指南](docs/providers.md)和[更新日志](CHANGELOG.md)。
+## Quick start
 
-## 核心功能
+1. **Install the x64 build for your OS.** Check the version on the release page. The instructions below describe 0.7.0. You can also [build from source](#development).
+   - **Windows**. Run the single NSIS installer. It initially matches the system language, falling back to English. Choose any of the 26 included languages. Keep the existing installation scope and directory when upgrading. Setup remembers your choice for updates and removal. You can change it during an interactive update.
+   - **Ubuntu 24.04 LTS**. Install the downloaded package with `sudo apt install ./ScreenshotTranslator-0.7.0-linux-amd64.deb`, adjusting the filename for your version. Alternatively, make the AppImage executable with `chmod +x` and run it. Linux uses native package and locale handling.
+2. **Choose a provider** in **Settings → Services**. First launch opens settings if a provider needs configuring. OpenRouter is the default for new users. Choose **Get API key**, paste the key and save. **Test connection** checks a catalog or quota. For Ollama or LM Studio, start the local server and download a vision model first. Leave the key blank if authentication is disabled.
+3. **Check your target language** under **Preferences**. Press **Alt+S** and drag over text. Release to submit or press **Esc** to cancel. Use **Alt+M** for math. The app starts in Quick mode.
+4. **Reopen settings** from the tray or launch the app again. Closing a window leaves the tray app running. Choose **Quit** to exit completely.
 
-- **多模态截图翻译**：框选任意屏幕区域，模型同时完成文字识别、语言检测和翻译。
-- **划词翻译（Windows）**：在其他应用中选中文字后按 `Alt+D`，直接翻译选中的文本。
-- **原文可编辑**：截图和划词共用结果窗口，支持修改原文、粘贴文字、切换语言和重新翻译，两部分均可复制。
-- **数学 OCR 校对**：并排查看原始截图和本机渲染的公式，核对上下标、分式与矩阵。
-- **Markdown / LaTeX 输出**：数学结果可即时切换格式、复制，或保存为 `.md` / `.tex`。
-- **快速 / 思考模式**：根据协议和能力发送已支持的参数，未知模型沿用服务默认行为。
-- **智能模型管理**：发现文本和视觉模型，按场景统计，支持跨平台收藏、置顶、禁用和历史。
-- **可视化切换**：按住 `Alt` 按 `K` 预览优先列表，也可从托盘直接选择。
-- **语言切换**：支持自动识别源语言，并可通过托盘菜单或快捷键切换翻译方向。
-- **系统托盘常驻**：关闭结果或设置窗口后应用仍在后台运行，所有常用操作均可从
-  托盘菜单触发。
-- **可调整结果窗口**：翻译和数学结果窗口可缩放；后续截图会保留窗口尺寸，并尽量
-  避免窗口超出当前显示器工作区。
-- **开机启动与自定义快捷键**：可在设置中启用开机启动，并修改全部全局快捷键。
+## Interface and translation languages
 
-## 当前限制与数据说明
+**Settings → Preferences → Languages** puts all three choices together. If the app starts in Chinese, choose **翻译偏好 → 界面语言 → English**.
 
-- **模型服务**：仅使用当前服务。切换需手动选择，应用不会将失败请求转发到其他平台。
-- **发送内容**：截图翻译和数学 OCR 会把框选区域发送给当前视觉服务，划词翻译仅发送选中的原文。
-  数据处理方式取决于所选服务。数学结果窗口使用随安装包提供的 KaTeX 在本机渲染公式。
-- **API Key 保存在本机**：支持系统凭据加密。在 Ubuntu 上请启用并解锁 Secret Service 或 KWallet。旧配置在安全存储可用时自动迁移。
-- **费用**。默认仅记录用户正常请求的表现。刷新目录和测试连接不调用生成接口。手动测速须确认费用，日常请求和手动测速均可能收费。
-- **模型输出具有不确定性**：复杂排版、低清晰度图片、生僻语言或大型公式可能出现
-  漏识别或格式错误，重要内容请人工校对。
-- 当前重点支持 Windows x64 和 Ubuntu 24.04 LTS x64 的 GNOME/X11 桌面，其他平台
-  或 Linux 桌面环境尚未验证。
-
-## 快速开始
-
-### 1. 安装并启动
-
-可下载 Windows x64 安装程序或 Linux x64 的 AppImage / deb 包，也可按下文从源码运行。[下载最新版本](https://github.com/lyuzewan0-ctrl/MLLMTranslator/releases/latest)
-应用启动后会常驻系统托盘；首次启动且尚未配置 API Key 时，会自动打开设置窗口。
-
-### 2. 选择模型服务
-
-1. 在「设置 → 模型与服务」选择平台。通过「获取密钥」打开官方页面，粘贴 API Key，保存设置。可先点「测试连接」查询目录或额度。
-2. 使用本机 Ollama 或 LM Studio 时，先启动本地服务器并下载视觉模型。默认地址无需手填，通常可以留空密钥。
-3. 按 `Alt+S` 框选文字，或按 `Alt+M` 识别公式。默认快速模式，自动识别源语言，译为简体中文。
-4. 自定义 API 支持 OpenAI Chat Completions 和 Anthropic Messages。填入完整端点或以 `/v1` 结尾的基础地址、模型 ID 和所需密钥。服务使用非标准目录时仍可手动指定模型。
-
-## 使用方式
-
-### 截图翻译
-
-按 `Alt+S` 或在托盘菜单中选择“截图翻译”，按住鼠标左键拖拽选择区域，松开后
-提交；按 `Esc` 可取消选择。结果窗口会显示识别到的原文和译文，两部分均可单独复制。
-
-### 划词、编辑原文与重新翻译
-
-在 Windows 应用中选中文字，松开鼠标后按 `Alt+D` 并释放按键。应用先模拟复制取词，
-再打开翻译窗口并自动翻译；不会在每次选中文字时自动弹窗。
-
-- 可以直接修改原文，点击“重新翻译”或按 `Ctrl+Enter` 提交；`Enter` 仍用于换行。
-- 原文或语言修改后，旧译文会变淡并提示待重译；等待和失败时都保留原文与旧译文。
-- 窗口中的语言选择仅用于本次窗口，下一次截图或划词使用设置中的默认语言。
-- 修改截图识别出的原文后，只发送修改后的文字重译，不再发送截图。
-- 也可以从托盘打开“文本翻译（粘贴原文）”，手动输入或粘贴文字。
-
-取词会检查剪贴板是否有新的文本写入，并尝试恢复之前的剪贴板内容；检测到其他程序
-写入时不恢复。未选中文字、应用不支持普通复制、剪贴板格式无法保存或权限不同等情况
-可能取词失败，此时会打开空白原文框供手动粘贴，不会翻译旧剪贴板。自动取词目前仅
-支持 Windows；其他平台仍可粘贴文本翻译。文本翻译每次最多提交 50,000 个字符。
-选中或编辑后提交的原文会发送到配置的模型服务。
-
-### 数学解析
-
-按 `Alt+M` 或在托盘菜单中选择“数学解析 (MD/TeX)”，框选公式或数学文本。结果
-窗口支持：
-
-- 并排对照原始截图和公式预览，切换 Markdown / LaTeX 时预览跟随当前源码更新；
-- 复制当前格式的内容；
-- 将结果保存为 `.md` 或 `.tex` 文件；
-- 记住最近选择的默认显示格式。
-
-### 默认快捷键
-
-| 快捷键 | 功能 |
+| Setting | Behavior |
 | --- | --- |
-| `Alt+S` | 截图翻译 |
-| `Alt+D` | 划词翻译（Windows） |
-| `Ctrl+Enter` | 在翻译结果窗口中提交原文重译 |
-| `Alt+M` | 数学解析 |
-| `Alt+Q` | 切换快速 / 思考模式 |
-| `Alt+K` | 轻按切换下一个优先模型，按住 Alt 查看列表 |
-| `Alt+L` | 循环切换源语言 |
-| `Alt+T` | 循环切换目标语言 |
+| Interface language | Follow system, English or 简体中文. Chinese regional variants use Simplified Chinese. Other unsupported locales fall back to English. Changes are saved immediately and update the tray and windows. |
+| Source language | Detect language by default, or choose English, Korean, Hebrew or French. |
+| Target language | Simplified Chinese, English, Korean, Japanese or French. A fresh profile or explicit reset matches the system language when available, otherwise English. |
 
-在「设置 → 快捷键」中输入组合键，或留空禁用。绿色表示当前可用，红色表示组合重复、
-格式无效或无法注册。点击「改用」可填入已检测的推荐组合，保存后生效。其他应用启动或
-退出后，可点「重新检测」刷新结果。检测针对系统全局快捷键，无法判断其他应用的窗口内快捷键。
+Save changes to your translation defaults with **Save settings**. Upgrades retain your existing direction. Changing interface language leaves translation preferences and unsaved provider edits alone. The installer’s language is independent. UI resources are local and incur no API costs.
 
-启动时注册失败的快捷键会合并为一条通知。Windows 下启用内置开机启动后，无需再在
-`shell:startup` 中放置快捷方式。再次打开程序会调出已有实例的设置窗口。
+## Translation and math OCR
 
-### 内置语言
+### Screenshots and selected text
 
-- 源语言：自动识别、英语、韩语、希伯来语、法语。
-- 目标语言：简体中文、英语、韩语、日语、法语。
+The results window shows the recognized source and translation with separate copy buttons. On Windows, select text in another application, release the mouse and press **Alt+D**. This triggers a copy and translates the selection. You can also choose **Translate pasted text** from the tray on either platform.
 
-### 模型切换与管理（0.6.0）
+- Edit the source or change either language for this window. Use **Translate again** or **Ctrl+Enter** to submit. Enter inserts a line break. Changes dim the old translation until a new one succeeds.
+- Retranslating sends only the edited text, up to 50,000 characters. Your screenshot is not resent. The next capture uses the saved defaults.
+- Selection capture looks for a fresh clipboard write and tries to restore its previous contents unless another app writes to it. Unsupported formats, copy restrictions and different privilege levels can prevent capture. An empty editor lets you paste manually without sending stale clipboard text.
+- Resize the result windows as needed. Subsequent captures reuse their size during the session and try to stay within the active display.
 
-在 Windows 按住 **Alt** 再按 **K**。浮窗出现在鼠标所在屏幕的右下角，默认选中下一个优先模型。继续按 K 向后选，Shift+K 反选，也可用 ↑ / ↓ 或数字 1–5。松开 Alt 确认，Esc 取消。点击行立即选择，点击「更多模型与收藏」或按 → 展开或收起。列表上方始终显示当前模型。托盘「模型」子菜单也可直接选择，列表跟随最近使用的场景和当前快速 / 思考模式。
+### Math OCR
 
-可在「快捷键」修改组合。Windows 通过系统全局快捷键和短时修饰键状态检测实现，无常驻键盘钩子。额外按键只在浮窗打开期间尝试注册，若系统或其他应用占用，请使用主快捷键或鼠标。Linux、无修饰键或原生组件不可用时，停止操作约 1.45 秒确认。桌面环境可能限制全局快捷键与定位。
+Capture equations or notes with **Alt+M**. Compare the screenshot and local KaTeX preview side by side. Switch between Markdown and LaTeX to see each format’s own source and preview. Copy the active source or save it as `.md` or `.tex`. The last selected format becomes the default. Check subscripts, fractions and matrices carefully, particularly in low-resolution or complex material.
 
-- 在「模型管理」切换场景与模式，按名称或 ID 搜索。点击「使用」立即选择，星标模型可跨平台切换。大目录的快捷列表只展示候选、当前项和收藏。
-- 选择「刷新清单」更新当前平台缓存。应用在空闲时检查目录，默认每 24 小时一次。公开目录无法证明密钥权限。Go 新模型先标为待验证。
-- 点击模型名查看该场景最近 100 条记录。默认保留 7 天、最多 2 万条。排名综合耗时、稳定性和基础价格。速度不等于质量。高级设置可选择使用本平台近期稳定且最快的模型。
-- 仅通过确认后手动测试一个模型。日请求预算按平台独立计算，默认 6 次，旧版保留原预算。停止操作不会撤销已经发送的请求。细节见[模型管理与费用](docs/providers.md)。
-- 原 Go 库继续使用 `model-library.json`，其余服务使用 `model-library-<平台>.json`。恢复模型默认设置会清除收藏、置顶及禁用，保留历史和当日用量。
+### Keyboard shortcuts
 
-### 内置模型历史对照
+| Default | Action |
+| --- | --- |
+| Alt+S | Translate a screenshot |
+| Alt+D | Translate selected text on Windows |
+| Ctrl+Enter | Translate the current text in the editor |
+| Alt+M | Capture math |
+| Alt+Q | Toggle Quick and Thinking |
+| Alt+K | Tap for the next priority model or hold Alt to preview |
+| Alt+L | Cycle source language |
+| Alt+T | Cycle target language |
 
-Go 的兼容默认模型为 **Qwen3.7 Plus**。2026-11-25 在同一网络下，对初筛最快的三个模型和原默认
-MiniMax M3 做了六轮快速翻译复测。两行短句和三行维护通知各测三次，每轮轮换模型顺序。
+Edit global shortcuts under **Shortcuts**. Leave a binding empty to disable it or click an available suggestion and save. Startup conflicts appear in one notification. Use **Check again** after opening or closing other apps. Registration checks cannot detect application-specific shortcuts.
 
-| 模型 | 短句中位耗时 | 维护通知中位耗时 | 六次总体中位耗时 | 有效译文 |
-| --- | ---: | ---: | ---: | ---: |
-| **Qwen3.7 Plus** | 2.62 秒 | 2.59 秒 | **2.61 秒** | 6/6 |
-| MiniMax M3 | **1.25 秒** | 4.65 秒 | 3.45 秒 | 6/6 |
-| Kimi K3.1 Pro | 3.67 秒 | 4.22 秒 | 3.94 秒 | 6/6 |
-| Hy4 | 2.82 秒 | 4.16 秒 | 4.10 秒 | 6/6 |
+### Model switching and management
 
-只翻译极短文本时，MiniMax M3 在这次复测中更快。实际延迟会随图片内容、网络和服务负载变化。
+On Windows, hold Alt and press K to see the switcher near the bottom right of the pointer’s display. Press K again to advance, Shift+K to go back, or use the arrow keys and digits 1–5. Release Alt to accept or press Escape to cancel. Click a row to choose it or press Right to expand favorites and other models. Additional keys are registered temporarily. If another app owns them, use the main shortcut or mouse. On Linux, or without a usable modifier or native helper, pausing for about 1.45 seconds confirms the choice.
 
-下列历史结果用于说明内置顺序的来源。当前可用模型及延迟以本机「模型管理」为准。
-模型可用性和配额由 OpenCode Go 决定。[官方模型清单](https://opencode.ai/inference/go/v1/models)
+- The tray submenu follows the latest task and reasoning mode. In **Models**, filter by task, mode, price, name or ID. Pin, disable, favorite across services or select a model immediately.
+- **Refresh list** updates the current provider cache. Idle checks default to every 24 hours. A public listing does not guarantee access. Newly discovered Go models need verification.
+- Click a model for up to 100 recent records in the selected group. The default retention period is seven days, with up to 20,000 records. Ranking considers latency, reliability and base prices. Speed does not measure translation quality. Optional automatic selection stays within the current service and turns off on manual selection.
+- The default manual benchmark budget is six requests per provider per day. Upgrades keep existing budgets. Resetting model policy clears pins, favorites and disabled flags while retaining history and daily usage. Resetting **all settings** also removes saved keys.
+- Go retains `model-library.json`. Other services use `model-library-<service>.json`. See the [historical Go comparison](README.zh-CN.md#内置模型历史对照) for the original timing tables. On 2026-11-25 Qwen3.7 Plus had a 2.61 s median across six Quick-mode samples versus 3.45 s for MiniMax M3, which was faster on short text. Availability and latency vary.
 
-<details>
-<summary>19 个内置模型的快速截图翻译实测（2026-11-25）</summary>
+## Providers, privacy and costs
 
-下表两列分别是同轮对照中每个模型的单次耗时，单位为秒。通过应用的截图翻译接口
-依次发送两张固定英文图片，自动识别源语言，目标为简体中文。从发起请求计时，
-到收到并解析完整译文为止。19 个模型都正确识别了原文，并保留了维护时间和时长。
+The app sends selected image regions to the configured vision service for translation and math OCR. Text requests send the submitted text. It does not switch providers on failure. A gateway may route requests to upstream services. Check their current terms, retention policies, eligibility and billing before sending sensitive content.
 
-| 模型 | 两行短句 | 三行维护通知 |
-| --- | ---: | ---: |
-| Qwen3.7 Plus | 2.31 | 3.18 |
-| Kimi K3.1 Pro | 3.47 | 2.16 |
-| Hy4 | 3.44 | 2.26 |
-| Hy4 Flash Free | 4.32 | 2.76 |
-| MiniMax M3 | 3.33 | 4.43 |
-| Qwen3.8 Flash | 3.73 | 4.11 |
-| Qwen3.8 Max | 4.39 | 3.77 |
-| Claude Haiku 5.5 | 2.91 | 5.47 |
-| MiniMax M3.1 Flash | 4.27 | 4.36 |
-| GLM-5.3 Flash | 3.44 | 5.23 |
-| DeepSeek V4.1 Flash | 4.23 | 4.57 |
-| LongCat 2.5 | 4.87 | 4.68 |
-| Qwen4 Max | 5.52 | 4.57 |
-| MiMo V2.6 Pro | 6.08 | 4.58 |
-| Step 5 Preview | 3.49 | 8.60 |
-| Kimi K3 | 4.15 | 8.35 |
-| MiMo V2.6 Flash | 10.11 | 2.51 |
-| Kimi K2.7 Code | 3.28 | 11.13 |
-| HungerG Free | 6.66 | 11.75 |
+| Provider | Setup and billing |
+| --- | --- |
+| [OpenRouter](https://openrouter.ai/settings/keys) | Usage pricing and some free models. Advanced settings cover routing, allowed providers, data collection and zero retention. Unsupported restrictions can prevent requests. |
+| [OpenCode Go](https://opencode.ai/docs/go/) | Shared subscription limits and possible balance charges. Intended for coding agents. Check permitted uses before translating. Existing Go profiles remain available. |
+| [SiliconFlow](https://cloud.siliconflow.cn/me/account/ak) | CNY usage pricing, sometimes tiered. Check identity requirements and rate limits. |
+| [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/getting-started) | Team credits. Routing and zero retention depend on account and model support. |
+| [OpenCode Zen / Console](https://opencode.ai/docs/zen/) | Workspace credits separate from Go. Some free models may use content for training. |
+| Custom API | OpenAI Chat Completions or Anthropic Messages. Enter a full endpoint or a base ending in `/v1`, model ID and optional key. Use HTTPS remotely. Re-enter or clear the key after changing the address. Manual IDs work without a standard catalog. |
+| Ollama / LM Studio | Local servers on ports 11434 / 1234. Use downloaded models and check server configuration. Known Ollama cloud models are excluded. |
 
-</details>
+Keys are stored locally with OS-backed encryption when available. Unlock Secret Service or KWallet on Linux. Legacy keys migrate when secure storage is available. Model statistics keep timing and outcome metadata without screenshots, prompts, translations or keys. Catalog checks and connection tests do not run inference. **Translation, OCR and confirmed manual benchmarks may cost money.** Stopping a test cannot refund requests already sent. Gateway rates, image fees and tier pricing can differ from text base prices. See the [detailed provider guide in Chinese](docs/providers.md).
 
-## 平台说明
+## Desktop integration and troubleshooting
 
-### Windows
+- **Windows**. A green F denotes Quick mode and an orange T denotes Thinking. Hover for the model and direction. Check hidden icons if the tray icon is missing. Enable startup under Preferences instead of adding a duplicate startup shortcut.
+- **Ubuntu**. The supported desktop is GNOME/X11. Install missing tray support with `sudo apt install libayatana-appindicator3-1 gnome-shell-extension-appindicator`. Login startup manages `~/.config/autostart/ai.opencode.screenshot-translator.desktop`. Other desktops and Wayland may restrict capture, positioning or shortcuts.
+- **No result**. Check the active model’s vision support, key, endpoint and network. API requests time out after 60 seconds. For a shortcut conflict, try the tray or another binding.
+- **Reasoning and headers**. Supported settings depend on the protocol and model. Unknown models use provider defaults. Kimi K2.7 Code retains its default reasoning behavior. Go requests include OpenCode-specific session headers. Custom endpoints do not. If an older instance reports a missing `x-opencode-session`, quit from the tray and start the updated app.
 
-应用入口位于 Windows 任务栏通知区域。绿色 `F` 图标表示快速模式，橙色 `T` 图标
-表示思考模式；切换模式后图标会立即更新。将鼠标悬停在图标上可查看当前模式、模型
-和翻译方向，右键可执行截图翻译、数学解析、切换选项或打开设置。
+## Development
 
-若图标被 Windows 收进通知区域的折叠菜单，可在任务栏设置中将 Screenshot Translator
-设为始终显示。应用不会创建额外的悬浮状态窗口，因此不会干扰全屏程序或任务栏自动隐藏。
+Use Node.js 22.12 or newer and npm 10 or newer. Install from the lockfile with `npm ci`. If Electron downloads are restricted, set `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` before installation. In PowerShell use `$env:ELECTRON_MIRROR = "https://npmmirror.com/mirrors/electron/"`.
 
-### Ubuntu 24.04 LTS
-
-可在设置的“启动”区域启用登录 Linux 时自动启动。应用会维护当前用户的
-`~/.config/autostart/ai.opencode.screenshot-translator.desktop`；关闭选项会移除该启动项。
-
-应用启动后常驻 GNOME 顶栏右侧，与网络、输入法和电源图标位于同一区域，不会为常驻
-状态占用 Dock。如果托盘图标没有出现，请确认 AppIndicator 组件已安装：
-
-```bash
-sudo apt install libayatana-appindicator3-1 gnome-shell-extension-appindicator
+```sh
+npm start           # Build and launch
+npm run build       # Clean, type-check both projects and copy assets
+npm test            # Offline checks after building
+npm run test:ui     # Electron tests with a desktop session
+npm run dist:win    # Windows x64 NSIS
+npm run dist:linux  # Linux x64 AppImage and deb
+npm run dist        # Package for the host
 ```
 
-当前验证环境为 GNOME/X11；Wayland 和其他桌面环境的截图、全局快捷键或托盘行为可能
-受系统限制。
+Packages go to `release/`. Cross-building Windows on Linux requires Wine. Some standalone developer scripts can make billable API calls. The test suites above use local fixtures.
 
-## 开发与构建
-
-### 环境要求
-
-- Node.js `>= 22.12.0`（推荐当前 Node.js 22 LTS）
-- npm `>= 10`
-
-Node.js 18 已不适用于当前 Electron 工具链。安装依赖前请先确认版本：
-
-```bash
-node --version
-npm --version
-npm install
-```
-
-在部分受限网络环境中，下载 Electron 二进制文件可能需要配置镜像：
-
-```bash
-ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm install
-```
-
-PowerShell 可使用：
-
-```powershell
-$env:ELECTRON_MIRROR = "https://npmmirror.com/mirrors/electron/"
-npm install
-```
-
-### 常用命令
-
-```bash
-npm start          # 编译并启动 Electron 应用
-npm run build      # 清理并编译主进程、预加载脚本和渲染进程
-npm test           # 构建后运行离线单元及集成测试
-npm run test:ui    # 构建后运行 Electron 界面回归
-npm run dist:win   # 构建 Windows x64 NSIS 安装包
-npm run dist:linux # 构建 Linux x64 AppImage 和 deb 包
-npm run dist       # 按当前 electron-builder 配置打包
-```
-
-打包产物位于 `release/`：
-
-- Windows：NSIS 安装程序；
-- Ubuntu/Linux：推荐使用 `.deb`，也可使用免安装的 `.AppImage`。
-
-在 Linux 上交叉构建 Windows 安装包需要 Wine；也可以直接在 Windows 主机上运行
-`npm run dist:win`。
-
-## 项目结构
-
-```text
-src/main/                 Electron 主进程：托盘、窗口、快捷键、截图、API、设置
-src/preload/preload.ts    通过 contextBridge 暴露受控 IPC 接口
-src/renderer/selector/    屏幕区域选择器
-src/renderer/overlay/     翻译结果窗口
-src/renderer/math/        数学解析结果窗口
-src/main/library/         官方清单、样本、统计排名和调度
-src/renderer/switcher/    非激活模型切换浮窗
-src/renderer/settings/    设置窗口和模型管理
-scripts/                  构建辅助与手动测试脚本
-assets/                   托盘与应用图标
-```
-
-项目分别使用 `tsconfig.main.json`（Electron 主进程 / CommonJS）和
-`tsconfig.renderer.json`（渲染进程 / ES Modules + DOM）；根目录的 `tsconfig.json`
-负责项目引用。`npm run build` 同时承担类型检查，任何 TypeScript 错误都会使构建失败。
-
-## 技术栈
-
-- Electron
-- TypeScript
-- 多平台 Chat Completions / Messages 适配器
-- KaTeX 离线公式渲染
-- Koffi（可选，Windows 原生按键状态）
-- electron-store
-- electron-builder
-
-## 常见问题
-
-### 按快捷键没有反应
-
-检查系统通知是否提示快捷键注册失败，并在设置中换用未被占用的组合键；也可通过托盘
-菜单直接启动截图。
-
-### 启动截图后无法得到结果
-
-确认当前模型支持图片输入，且服务地址和密钥有效。在模型管理中查看可用场景并手动测试视觉能力。
-API 请求超过 60 秒会被取消并显示超时错误。
-
-### API 提示缺少 x-opencode-session
-
-OpenCode Go 要求客户端携带会话标识和自己的 User-Agent。0.2.2 起已为截图翻译和
-数学 OCR 的两种 API 协议补齐这些请求头；每张截图是独立的单轮会话。升级后请从
-托盘彻底退出旧版，再启动新版。自定义第三方端点不会附加 OpenCode 专用请求头。
-
-Kimi K2.7 Code 不允许关闭思考，因此即使选择快速模式，也会保留该模型默认的思考行为。
-OpenCode Go [官方说明](https://opencode.ai/docs/go/#where-can-i-use-it)主要面向编程代理，
-补齐请求头并不代表服务方保证截图翻译用途的长期可用性。
-
-### 如何彻底退出应用
-
-关闭窗口只会将应用留在托盘后台运行。请在托盘菜单中选择“退出”。
+The Electron main process in `src/main/` owns tray, shortcuts, capture, providers and settings. `src/main/library/` handles discovery and ranking. The sandboxed preload in `src/preload/` exposes narrow IPC methods to the selector, overlay, math, switcher and settings pages in `src/renderer/`. The CommonJS main and browser ES modules share [local resources](src/i18n/) and compile under separate TypeScript configurations. KaTeX handles offline previews, electron-store persists settings, Koffi provides optional Windows key state support and electron-builder packages the app.
 
 ## License
 

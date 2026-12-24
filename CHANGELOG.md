@@ -1,4 +1,16 @@
-# 更新日志
+# Changelog · 更新日志
+
+## 0.7.0 · 2026-12-24
+
+- English and Simplified Chinese now switch live across the app and tray. Language resources are bundled locally.
+- New profiles choose a translation target from the system language. Upgrades preserve existing language choices and credentials.
+- A single Windows installer offers all 26 bundled languages and remembers the setup language for upgrades and removal.
+- Added bilingual documentation, catalog checks, migration tests and scaled UI regression coverage.
+
+- 新增英语、简体中文离线界面，支持跟随系统和即时切换，托盘及各窗口同步更新。
+- 新用户按系统语言初始化翻译目标。升级保留原有翻译偏好、密钥、快捷键和模型库。
+- Windows 统一安装包提供全部 26 种内置语言，升级和卸载沿用安装语言。
+- 增加双语文档、词条检查、配置迁移和高缩放界面回归测试。
 
 ## 0.6.0 · 2026-12-24
 

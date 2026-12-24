@@ -13,6 +13,9 @@ win:
   artifactName: ${productName}-${version}-windows-${arch}.${ext}
 nsis:
   oneClick: false
+  multiLanguageInstaller: true
+  displayLanguageSelector: true
+  include: scripts/installer.nsh
   allowToChangeInstallationDirectory: true
 linux:
   target:
