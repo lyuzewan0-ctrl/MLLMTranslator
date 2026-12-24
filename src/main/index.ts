@@ -24,9 +24,12 @@ import {
 } from "./store"
 import { accelerator, checkShortcuts, shortcutId } from "./shortcuts"
 import type { ShortcutConfig } from "../shared/shortcuts"
-import { activeService, CustomService } from "./services"
+import { CustomService } from "./services"
 import { probeService } from "./probe"
-import { MODELS, DEFAULT_MODEL } from "./models"
+import { DEFAULT_MODEL } from "./models"
+import { createLibrary, createSwitcher } from "./library/runtime"
+import { available } from "./library/state"
+import type { Action } from "../shared/library"
 import {
   cycleLanguage,
   findLanguage,
@@ -103,6 +106,8 @@ if (!app.requestSingleInstanceLock()) {
   })
 }
 
+let library: ReturnType<typeof createLibrary>
+let switcher: ReturnType<typeof createSwitcher>
 let tray: Tray | null = null
 let overlayWindow: BrowserWindow | null = null
 let mathWindow: BrowserWindow | null = null
@@ -158,7 +163,7 @@ function settingsForRenderer() {
   return {
     ...getSettings(),
     failedShortcuts,
-    availableModels: MODELS.map(({ id, name }) => ({ id, name })),
+    availableModels: available(library.data).map(({ id, name }) => ({ id, name })),
     defaultModel: DEFAULT_MODEL,
     autoStartSupported: IS_LINUX,
     launchAtLoginSupported: process.platform === "win32",
@@ -189,7 +194,8 @@ async function applySettingsChange(
   if (failedShortcuts.length || !isDeepStrictEqual(previous.shortcuts, result.shortcuts)) {
     registerShortcuts()
   }
-  updateTrayMenu()
+  switcher.cancel()
+  library.settingsChanged(previous, result)
   syncLaunchAtLogin(result.launchAtLogin)
   return settingsForRenderer()
 }
@@ -240,7 +246,9 @@ function updateTrayMenu() {
   const src = findLanguage(s.sourceLanguages, s.currentSourceId)
   const tgt = findLanguage(s.targetLanguages, s.currentTargetId)
   const custom = s.service === "custom"
-  const model = custom ? s.customService.model : s.model
+  const view = library.view()
+  const model = custom ? s.customService.model : view.current
+  const preferred = view.rows.filter(row => row.priority).sort((a,b) => a.priority-b.priority)
   const menu = Menu.buildFromTemplate([
     { label: `源语言: ${src.name}`, enabled: false },
     { label: `目标语言: ${tgt.name}`, enabled: false },
@@ -262,9 +270,16 @@ function updateTrayMenu() {
       click: () => toggleQuickMode(),
     },
     {
-      label: custom ? `自定义模型: ${model}` : `模型: ${model} — 点击切换`,
+      label: custom ? `自定义模型: ${model}` : `模型: ${model}`,
       enabled: !custom,
-      click: () => cycleModel(),
+      submenu: custom ? undefined : [
+        ...preferred.map(r => ({
+          label: (r.pinned ? "★ " : "") + r.name + (r.ms ? "   " + (r.ms/1000).toFixed(2) + " 秒" : ""),
+          type: "checkbox" as const, checked: r.id === model, click: () => chooseModel(r.id),
+        })),
+        { type: "separator" },
+        { label: "模型管理…", click: () => openSettings(true) },
+      ],
     },
     {
       label: "切换源语言",
@@ -294,13 +309,17 @@ function updateTrayMenu() {
 function registerShortcuts() {
   const s = getSettings()
   const failures: string[] = []
+  switcher.cancel()
   globalShortcut.unregisterAll()
   const tryReg = (value: string, fn: () => void) => {
     const accel = accelerator(value)
     if (!accel) return
     let ok = false
     try {
-      ok = !!shortcutId(accel) && globalShortcut.register(accel, fn)
+      ok = !!shortcutId(accel) && globalShortcut.register(accel, () => {
+        if (fn !== cycleModel) switcher.cancel()
+        fn()
+      })
     } catch (error: unknown) {
       console.error(`[shortcut] register ${accel} threw:`, errorMessage(error))
     }
@@ -329,6 +348,7 @@ function needsGoKey(): boolean {
 }
 
 function triggerScreenshot() {
+  library.interrupt()
   if (selectionInProgress) return
   console.log("[screenshot] Alt+S triggered, quickMode:", quickMode)
   if (needsGoKey()) {
@@ -356,6 +376,7 @@ function openTextTranslation(text: string, error?: string): void {
 }
 
 async function triggerSelectionTranslation(): Promise<void> {
+  library.interrupt()
   if (selectionInProgress) return
   selectionInProgress = true
   cancelTranslationRequest()
@@ -374,6 +395,7 @@ async function triggerSelectionTranslation(): Promise<void> {
 }
 
 function triggerMathCapture() {
+  library.interrupt()
   if (selectionInProgress) return
   console.log("[math] Alt+M triggered, quickMode:", quickMode)
   if (needsGoKey()) {
@@ -392,7 +414,7 @@ function triggerMathCapture() {
 function toggleQuickMode() {
   quickMode = !quickMode
   console.log("[mode] quickMode toggled to:", quickMode)
-  updateTrayMenu()
+  refreshModels()
   showNotification(
     quickMode ? "快速模式" : "思考模式",
     quickMode ? "已切换至快速模式（部分模型仍需思考）。" : "已切换至思考模式。",
@@ -415,13 +437,20 @@ function cycleModel() {
     showNotification("当前使用自定义模型", "可在设置的“模型与服务”中修改模型 ID。", true)
     return
   }
-  const current = s.model
-  const currentIndex = MODELS.findIndex(model => model.id === current)
-  const next = MODELS[(currentIndex + 1) % MODELS.length].id
-  setSettings({ model: next, endpoint: "" })
-  console.log(`[model] switched from ${current} to ${next}`)
+  library.interrupt(true)
+  switcher.trigger(library.view(),s.shortcuts.cycleModel)
+}
+
+function refreshModels() {
   updateTrayMenu()
-  showNotification("模型已切换", next, true)
+  settingsWindow?.webContents.send("library:changed")
+}
+
+function chooseModel(id: string) {
+  if (getSettings().service !== "go" || !available(library.data).some(m => m.id === id)) return
+  setSettings({ model:id, endpoint:"" })
+  if (library.data.policy.fastest) library.action({ type:"policy", policy:{ fastest:false } })
+  refreshModels()
 }
 
 function cycleTarget() {
@@ -645,11 +674,8 @@ async function onMathCaptured(
   showMathLoading(rect)
   try {
     const quick = quickMode
-    const res = await parseMath(base64, {
-      ...activeService(s),
-      quickMode: quick,
-      signal: controller.signal,
-    })
+    const res = await library.user("math", s, quick, controller.signal,
+      opts => parseMath(base64, { ...opts, quickMode:quick, signal:controller.signal }))
     if (requestId !== mathRequestId) return
     console.log("[onMathCaptured] API result: md len:", res.markdown.length, "tex len:", res.latex.length)
     showMathResult({ markdown: res.markdown, latex: res.latex, imageBase64: base64 })
@@ -683,11 +709,8 @@ async function onCaptured(
     const src = findLanguage(s.sourceLanguages, s.currentSourceId)
     const tgt = findLanguage(s.targetLanguages, s.currentTargetId)
     const quick = quickMode
-    const res = await translateScreenshot(base64, src, tgt, {
-      ...activeService(s),
-      quickMode: quick,
-      signal: controller.signal,
-    })
+    const res = await library.user("screen", s, quick, controller.signal,
+      opts => translateScreenshot(base64,src,tgt,{ ...opts, quickMode:quick, signal:controller.signal }))
     if (requestId !== translationRequestId) return
     console.log("[onCaptured] translation completed")
     showOverlayResult({
@@ -716,15 +739,16 @@ async function onCaptured(
   }
 }
 
-function openSettings() {
+function openSettings(manage = false) {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show()
     settingsWindow.focus()
+    if (manage) settingsWindow.webContents.send("library:open")
     return
   }
   settingsWindow = new BrowserWindow({
-    width: 860,
-    height: 650,
+    width: 946,
+    height: 740,
     minWidth: 480,
     minHeight: 380,
     title: "截图翻译 · 设置",
@@ -738,6 +762,7 @@ function openSettings() {
     },
   })
   settingsWindow.removeMenu()
+  if (manage) settingsWindow.webContents.once("did-finish-load", () => settingsWindow?.webContents.send("library:open"))
   loadRenderer(settingsWindow, "settings")
   settingsWindow.on("closed", () => {
     settingsWindow = null
@@ -803,10 +828,9 @@ function setupIpc() {
     const controller = new AbortController()
     translationAbortController = controller
     try {
-      const result = await translateText(data.text, src, tgt, {
-        ...activeService(s),
-        quickMode, signal: controller.signal,
-      })
+      const text = data.text
+      const result = await library.user("text", s, quickMode, controller.signal,
+        opts => translateText(text,src,tgt,{ ...opts, quickMode, signal:controller.signal }))
       return requestId === translationRequestId ? result : null
     } catch (error: unknown) {
       if (requestId !== translationRequestId) return null
@@ -856,6 +880,10 @@ function setupIpc() {
     return null
   })
 
+  ipcMain.handle("library:action", (event, action: Action) => {
+    assertWindowSender(event.sender, settingsWindow)
+    return library.action(action)
+  })
   ipcMain.handle("settings:get", (event) => {
     assertWindowSender(event.sender, settingsWindow)
     return settingsForRenderer()
@@ -870,7 +898,14 @@ function setupIpc() {
   })
   ipcMain.handle("settings:set", async (event, patch: unknown) => {
     assertWindowSender(event.sender, settingsWindow)
-    return queueSettingsChange(() => setSettings(patch))
+    return queueSettingsChange(() => {
+      const input = patch as Partial<ReturnType<typeof getSettings>>
+      if (input?.model && input.service !== "custom" && input.model !== getSettings().model) {
+        if (!available(library.data).some(e => e.id === input.model)) throw Error("模型不可用，请重新选择")
+        if (library.data.policy.fastest) library.action({type:"policy",policy:{fastest:false}})
+      }
+      return setSettings(patch)
+    })
   })
   ipcMain.handle("settings:reset", async (event) => {
     assertWindowSender(event.sender, settingsWindow)
@@ -895,6 +930,8 @@ function syncLaunchAtLogin(enabled: boolean): void {
 }
 
 async function startApplication() {
+  library = createLibrary(() => quickMode, refreshModels)
+  switcher = createSwitcher(chooseModel)
   try {
     syncLaunchAtLogin(getSettings().launchAtLogin)
     await syncLinuxAutoStart(getSettings().autoStart)
@@ -906,6 +943,7 @@ async function startApplication() {
   setupIpc()
   updateTrayMenu()
   registerShortcuts()
+  library.start()
 
   // First-run: prompt for API key
   if (needsGoKey()) {
@@ -918,6 +956,8 @@ async function startApplication() {
 }
 
 app.on("will-quit", () => {
+  library?.stop()
+  switcher?.cancel()
   globalShortcut.unregisterAll()
   closeSelection()
   cancelTranslationRequest()

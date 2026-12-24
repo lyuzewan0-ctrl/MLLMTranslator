@@ -1,4 +1,4 @@
-export {}
+import { initLibrary } from "./management.js"
 
 const bridge = window.bridge
 
@@ -33,6 +33,7 @@ function showCapabilities(detail = "") {
 }
 
 function showService() {
+  $("manageNav").hidden = service.value === "custom"
   $("goConfig").hidden = service.value === "custom"
   $("customConfig").hidden = service.value !== "custom"
 }
@@ -166,6 +167,9 @@ function showPage(id: string) {
     if (page.hidden) button.removeAttribute("aria-current")
     else button.setAttribute("aria-current", "page")
   }
+  $("reset").hidden = id === "management"
+  $("save").hidden = id === "management"
+  if (id === "management" || id === "services") void management.refresh()
   document.querySelector("main")!.scrollTop = 0
   scheduleCheck()
 }
@@ -189,6 +193,8 @@ function showError(error: unknown) {
   statusEl.classList.add("error")
   statusEl.textContent = error instanceof Error ? error.message : String(error)
 }
+
+const management = initLibrary(() => showPage("management"),showError, () => savedGoModel, id => { savedGoModel = id })
 
 async function load() {
   const s = await bridge.settings.get()
@@ -220,13 +226,14 @@ async function load() {
   mathFormat.value = s.math?.outputFormat || "md"
   launchAtLogin.checked = s.launchAtLogin
   $("windowsAutoStartSection").hidden = !s.launchAtLoginSupported
+  await management.refresh()
 }
 
 async function save() {
   const shortcuts = shortcutDraft()
   const patch: Partial<RendererSettings> = {
     goApiKey: apiKey.value.trim(),
-    model: model.value,
+    ...(model.value !== savedGoModel ? { model:model.value } : {}),
     service: service.value === "custom" ? "custom" : "go",
     customService: customDraft(),
     ...(model.value !== savedGoModel ? { endpoint: "" } : {}),
@@ -252,7 +259,9 @@ async function save() {
   }
   const result = await bridge.settings.set(patch)
   savedShortcuts = result.shortcuts
-  savedGoModel = patch.model!
+  savedGoModel = result.model
+  model.value = result.model
+  await management.refresh()
   scheduleCheck()
   if (result.failedShortcuts.length) {
     showError("设置已保存，未生效的快捷键有 " + result.failedShortcuts.join("、"))

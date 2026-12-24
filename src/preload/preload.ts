@@ -1,6 +1,15 @@
 import { contextBridge, ipcRenderer } from "electron"
 
 const api = {
+  library: {
+    action: (action: unknown) => ipcRenderer.invoke("library:action",action),
+    onChanged: (cb: () => void) => ipcRenderer.on("library:changed", () => cb()),
+    onOpen: (cb: () => void) => ipcRenderer.on("library:open", () => cb()),
+  },
+  switcher: {
+    pick: (session:number, id:string | null) => ipcRenderer.send("switch:pick",session,id),
+    onView: (cb: (view:unknown) => void) => ipcRenderer.on("switch:view", (_,view) => cb(view)),
+  },
   screenshot: {
     submit: (rect: {
       x: number

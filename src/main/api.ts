@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { LanguageDef, languagePromptName } from "./languages"
-import { findModel, GO_ENDPOINTS, isBuiltinEndpoint } from "./models"
+import { QuickSetting, findModel, GO_ENDPOINTS, isBuiltinEndpoint } from "./models"
 import { legacyProtocol, Protocol } from "./services"
 export { modelKind } from "./services"
 export type { Protocol as ProviderKind } from "./services"
@@ -25,6 +25,7 @@ export interface VisionCallOpts {
   protocol?: Protocol
   custom?: boolean
   quickMode?: boolean
+  quickSetting?: QuickSetting
   maxTokens?: number
   signal?: AbortSignal
 }
@@ -40,7 +41,7 @@ const CLIENT_USER_AGENT = `MMTranslator/${require("../../package.json").version}
 
 function quickModeParams(opts: VisionCallOpts): Record<string, unknown> {
   if (!opts.quickMode || opts.custom) return {}
-  const quick = findModel(opts.model)?.quick
+  const quick = opts.quickSetting ?? findModel(opts.model)?.quick
   if (!quick) return {}
   if (quick === "disable-thinking") return { thinking: { type: "disabled" } }
   if (quick === "default") return {}
@@ -234,6 +235,7 @@ async function postJson(
       : headers
     const res = await fetch(endpoint, {
       method: "POST",
+      redirect: "error",
       headers: requestHeaders,
       body: JSON.stringify(body),
       signal: controller.signal,

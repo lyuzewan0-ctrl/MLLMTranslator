@@ -84,3 +84,37 @@ footer button { flex: none; min-width: 84px; }
   .switch { appearance: auto; }
   .switch::before { display: none; }
 }
+.model-panel { margin-top: 14px; }
+.model-panel .row { min-height: 56px; padding-block: 9px; }
+.model-panel select { max-width: 240px; }
+#progress { flex: 1; overflow-wrap: anywhere; }
+.toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.toolbar h1, .toolbar h2 { flex:1; margin:0; }
+.filters { margin: 18px 0 10px; }
+#budget { margin-left:auto; font-size:12px; color:var(--muted); }
+#advanced { margin: 13px 0; padding: 11px 15px; }
+summary { cursor: pointer; font-weight: 500; }
+#numbers { display: grid; grid-template-columns: repeat(auto-fit,minmax(205px,1fr)); gap: 12px 22px; padding: 18px 0; }
+#numbers label { display:flex; align-items:center; justify-content:space-between; font-size:13px; }
+#numbers input { width:68px; border:1px solid var(--line); border-radius:4px; background:var(--control); padding:5px; }
+#policy .toolbar { justify-content:flex-end; }
+.grid-wrap { overflow: auto; }
+table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; font-variant-numeric:tabular-nums; }
+th { background:var(--hover); font-weight:500; color:var(--muted); }
+th, td { white-space:nowrap; padding:10px 6px; }
+th:first-child,td:first-child { padding-left:14px; }
+td { border-top:1px solid var(--line); }
+td button { font-size:13px; min-height:26px; padding:2px 5px; border:0; color:var(--accent); background:transparent; }
+td:first-child button { white-space:normal; text-align:left; padding:0; color:var(--text); overflow-wrap:anywhere; min-width:118px; }
+td:first-child button:hover { text-decoration: underline; }
+td:first-child button.current, td:first-child small { color:var(--accent); }
+td[data-state="ready"] { color:var(--success); }
+td[data-state="unstable"] { color:var(--error); }
+td[data-state="disabled"],td[data-state="offline"] { color:var(--muted); }
+#lastRefresh { margin-top:12px; }
+#historyDialog { width:430px; color:var(--text); max-height:75vh; padding:18px 20px; }
+#historyDialog::backdrop { background:#0005; }
+#samples { margin-top:14px; font-size:13px; }
+#samples div { display:grid; grid-template-columns:1.6fr .8fr 1fr .9fr; padding:9px 0; border-top:1px solid var(--line); }
+#samples span:last-child { text-align:right; }
+@media (max-width:660px) { nav .icon { display:none; } }

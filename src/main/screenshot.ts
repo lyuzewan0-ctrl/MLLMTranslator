@@ -543,6 +543,10 @@ function isSelectorSender(sender: Electron.WebContents): boolean {
   )
 }
 
+export function selectionActive() {
+  return captureInProgress || selectionPreparing || Boolean(selectorWindow?.isVisible())
+}
+
 export function closeSelection(): void {
   selectionSnapshot = null
   if (selectorWindow && !selectorWindow.isDestroyed()) {

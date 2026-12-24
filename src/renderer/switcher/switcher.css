@@ -1,0 +1,22 @@
+body {
+  margin: 13px; height: calc(100vh - 26px); overflow: hidden; user-select: none;
+  background: color-mix(in srgb,var(--canvas) 96%,transparent);
+  border: 1px solid var(--edge); border-radius: 13px;
+  box-shadow: 0 4px 12px #0003; display: flex; flex-direction: column;
+}
+header, footer { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; gap: 10px; flex: none; }
+header { height: 53px; }
+b { white-space: nowrap; font-weight: 600; }
+span { color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+main { flex: 1; padding-inline: 7px; overflow: auto; scrollbar-width: thin; }
+button { background: transparent; border: 0; }
+main button { display: flex; width: 100%; align-items: center; gap: 9px; padding: 0 10px; height: 46px; margin-bottom: 2px; border-radius: 7px; }
+main button.chosen, main button.chosen:hover { background: var(--selected); box-shadow: inset 3px 0 var(--accent); }
+button span:first-child { width: 23px; line-height: 22px; border-radius: 5px; background: var(--surface); }
+.chosen span:first-child { color: var(--on-accent); background: var(--accent); }
+button span:nth-child(2) { flex: 1; color: var(--text); font-size: 14px; text-align: left; font-weight: 500; }
+button span:nth-child(3) { color: var(--accent); }
+button span:last-child { width: 53px; text-align: right; font-variant-numeric: tabular-nums; }
+footer { height: 47px; border-top: 1px solid var(--line); margin-top: 5px; }
+footer button { font-size: 13px; color: var(--accent); padding-inline: 4px; }
+#hint { margin-left: auto; }

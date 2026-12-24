@@ -24,6 +24,9 @@ const registry = {
   },
   unregister: key => active.delete(key),
 }
+ipcMain.handle("library:action", () => ({
+  policy:{}, rows:[{id:"test",name:"test",state:"ready"}], current:"test", group:"screen:quick",
+}))
 ipcMain.handle("settings:get", () => settings)
 ipcMain.handle("settings:check-shortcuts", (_, draft) => checkShortcuts(registry, draft, shortcuts))
 ipcMain.handle("settings:set", (_, patch) => Object.assign(settings, patch, { failedShortcuts: [] }))

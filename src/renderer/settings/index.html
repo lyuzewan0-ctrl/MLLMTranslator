@@ -12,6 +12,7 @@
       <nav aria-label="设置分类">
         <button aria-controls="general" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M9 3v3m4 0c-1 5-4.5 9-9 11m2-8c1.4 3 3.4 5.3 6 7m1.5 5 4.2-11 4.3 11m-6.9-3h5.2"/></svg><span>翻译偏好</span></button>
         <button aria-controls="services"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg><span>模型与服务</span></button>
+        <button aria-controls="management" id="manageNav"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16v-5m6 5V4m6 12V8"/></svg><span>模型管理</span></button>
         <button aria-controls="shortcuts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.5m3 0h.5m3 0h.5m3 0h.5M6 12h.5m3 0h.5m3 0h.5m3 0h.5M8 15h8"/></svg><span>快捷键</span></button>
       </nav>
     </aside>
@@ -61,7 +62,12 @@
             <input type="password" id="apiKey" placeholder="粘贴你的 Go API Key" aria-describedby="keyHelp" />
             <small id="keyHelp">密钥保存在本机。<a id="goLink" href="#">获取 API Key ↗</a></small>
           </div>
-          <div class="field"><label for="model">视觉模型</label><select id="model"></select></div>
+          <div class="group model-panel">
+            <div class="row"><label for="model">当前模型<small id="recommendation"></small></label><select id="model"></select></div>
+            <div class="row"><label for="automatic">空闲时自动测速<small>仅发送内置样本，会消耗 API 额度。</small></label><input class="switch" type="checkbox" id="automatic"></div>
+            <div class="row"><label for="fastest">自动选择最快模型<small>按场景推荐，手动切换后关闭。</small></label><input class="switch" type="checkbox" id="fastest"></div>
+            <div class="row"><small id="progress"></small><button id="runCurrent">立即测速</button><button id="manage">模型管理</button></div>
+          </div>
         </section>
         <section id="customConfig" hidden>
           <h2>自定义 API</h2>
@@ -78,6 +84,31 @@
             <small id="capabilities" role="status"></small>
           </div>
         </section>
+      </div>
+      <div class="page" id="management" hidden>
+        <div class="toolbar"><h1>模型管理</h1><button id="refreshList">刷新清单</button><button class="primary" id="runGroup">全部测速</button></div>
+        <div class="toolbar filters">
+          <select aria-label="使用场景" id="scene"><option value="screen">截图翻译</option><option value="text">划词翻译</option><option value="math">数学解析</option></select>
+          <select aria-label="推理模式" id="mode"><option value="quick">快速</option><option value="thinking">思考</option></select>
+          <span id="budget"></span>
+        </div>
+        <small id="task" role="status"></small>
+        <details class="group" id="advanced">
+          <summary>进阶设置</summary>
+          <form id="policy">
+            <div id="numbers"></div>
+            <div class="toolbar"><button type="button" id="resetPolicy">恢复模型默认设置</button><button class="primary">应用策略</button></div>
+          </form>
+        </details>
+        <div class="group grid-wrap"><table>
+          <thead><tr><th>模型</th><th>中位耗时</th><th>成功率</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="models"></tbody>
+        </table></div>
+        <small id="lastRefresh"></small>
+        <dialog id="historyDialog" class="group">
+          <div class="toolbar"><h2 id="historyName"></h2><button id="closeHistory">关闭</button></div>
+          <div id="samples"></div>
+        </dialog>
       </div>
       <div class="page" id="shortcuts" hidden>
         <h1>快捷键</h1>

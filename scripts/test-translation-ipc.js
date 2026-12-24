@@ -15,7 +15,7 @@ function setup({ primary = true, blocked = new Set() } = {}) {
   const requests = []
   const captures = []
   const languages = [{ id: "en", name: "English", english: "English" }, { id: "zh", name: "中文", english: "Chinese" }]
-  const settings = { goApiKey: "test", model: "minimax-m3", sourceLanguages: languages, targetLanguages: languages, currentSourceId: "en", currentTargetId: "zh", shortcuts: { screenshot: "Alt+S", selection: "Alt+D", cycleModel: "Alt+K" } }
+  const settings = { service:"go", goApiKey: "test", model: "minimax-m3", sourceLanguages: languages, targetLanguages: languages, currentSourceId: "en", currentTargetId: "zh", shortcuts: { screenshot: "Alt+S", selection: "Alt+D", cycleModel: "Alt+K" } }
   class Window extends EventEmitter {
     constructor() {
       super(); this.visible = false; this.messages = []
@@ -69,6 +69,22 @@ function setup({ primary = true, blocked = new Set() } = {}) {
     "./autostart": { syncLinuxAutoStart: async () => {} },
     "./shortcuts": require("../dist/main/shortcuts"),
     "./store": { DEFAULT_SETTINGS: structuredClone(settings), getSettings: () => structuredClone(settings), setSettings: (patch) => Object.assign(settings, patch) },
+    "./library/state": require("../dist/main/library/state"),
+    "./library/runtime": {
+      createLibrary(quick,changed) {
+        const { ModelManager } = require("../dist/main/library/manager")
+        const lib = new ModelManager({ settings: () => settings, quick, changed, read: () => ({}), write() {} })
+        lib.start = () => {}
+        return lib
+      },
+      createSwitcher(select) {
+        const { choices, advance } = require("../dist/main/switcher")
+        return { cancel(){}, trigger(view) {
+          const { all, first, current } = choices(view)
+          select(all[advance(all.indexOf(current),1,first)].id)
+        } }
+      },
+    },
     "./models": require("../dist/main/models"),
     "./services": require("../dist/main/services"),
     "./probe": require("../dist/main/probe"),
@@ -141,17 +157,17 @@ test("shortcut drafts detect aliases and keep suggestions distinct from all draf
   assert.equal(h.notifications.length, 0)
 })
 
-test("model shortcut cycles through every built-in option and wraps", async () => {
+test("model shortcut cycles through the five default priorities and wraps", async () => {
   const { MODELS } = require("../dist/main/models")
   const h = setup()
   await tick()
   const initial = h.settings.model
   const seen = new Set()
-  for (const _ of MODELS) {
+  for (const _ of MODELS.slice(0,5)) {
     h.shortcuts.get("Alt+K")()
     seen.add(h.settings.model)
   }
-  assert.deepEqual(seen, new Set(MODELS.map(model => model.id)))
+  assert.deepEqual(seen, new Set(MODELS.slice(0,5).map(model => model.id)))
   assert.equal(h.settings.model, initial)
 })
 

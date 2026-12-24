@@ -1,4 +1,4 @@
-type QuickSetting = "low" | "none" | "disable-thinking" | "default"
+export type QuickSetting = "low" | "none" | "disable-thinking" | "default"
 
 export const GO_ENDPOINTS = {
   openai: "https://opencode.ai/inference/go/openai/v1/chat/completions",
@@ -15,7 +15,7 @@ export function isBuiltinEndpoint(endpoint: string): boolean {
   return !endpoint || builtinEndpoints.has(endpoint.replace(/\/$/, ""))
 }
 
-interface GoModel {
+export interface GoModel {
   id: string
   name: string
   protocol: "openai" | "anthropic"
@@ -47,6 +47,12 @@ export const MODELS: readonly GoModel[] = [
 
 export const DEFAULT_MODEL = "qwen3.7-plus"
 
+let verified = new Map<string, GoModel>()
+
+export function setVerified(models: GoModel[]) {
+  verified = new Map(models.map(model => [model.id, model]))
+}
+
 export function findModel(id: string) {
-  return MODELS.find(model => model.id === id)
+  return verified.get(id) ?? MODELS.find(model => model.id === id)
 }

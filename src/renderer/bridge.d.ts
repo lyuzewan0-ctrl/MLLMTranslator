@@ -64,6 +64,15 @@ interface MathResultData {
 }
 
 interface BridgeApi {
+  library: {
+    action(action: import("../shared/library").Action): Promise<import("../shared/library").LibraryView>
+    onChanged(cb: () => void): void
+    onOpen(cb: () => void): void
+  }
+  switcher: {
+    pick(session:number, id:string | null): void
+    onView(cb: (view: import("../shared/library").SwitchView) => void): void
+  }
   screenshot: {
     submit(rect: {
       x: number
