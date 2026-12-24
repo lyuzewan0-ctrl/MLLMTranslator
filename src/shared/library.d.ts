@@ -1,3 +1,27 @@
+export type Service = "openrouter" | "go" | "siliconflow" | "vercel" | "zen" | "custom" | "ollama" | "lmstudio"
+export interface Profile {
+  apiKey: string
+  model: string
+  zdr: boolean
+  denyTraining: boolean
+  sort: "default" | "price" | "latency"
+  only: string
+}
+export interface ProviderInfo {
+  name: string
+  billing: string
+  local?: boolean
+  link?: string
+  defaultModel: string
+}
+export interface Metadata {
+  vision?: boolean
+  input?: number
+  output?: number
+  currency?: "USD" | "CNY"
+  extra?: boolean
+  thinking?: boolean
+}
 export type Scene = "screen" | "text" | "math"
 export type Mode = "quick" | "thinking"
 export type Group = `${Scene}:${Mode}`
@@ -30,7 +54,9 @@ export interface Choice {
   pinned: boolean
   ms: number | null
 }
-export interface Row extends Choice {
+export interface Row extends Choice, Metadata {
+  favorite?: boolean
+  score?: number
   priority: number
   state: "pending" | "offline" | "disabled" | "unstable" | "ready" | "missing"
   rate: number | null
@@ -38,6 +64,9 @@ export interface Row extends Choice {
   count: number
 }
 export interface LibraryView {
+  service?: Service
+  provider?: string
+  quota?: string
   policy: Policy
   current: string
   group: Group
@@ -51,7 +80,9 @@ export interface LibraryView {
   history?: Sample[]
 }
 export interface Action {
-  type: "view" | "pin" | "disable" | "refresh" | "test" | "stop" | "policy" | "defaults" | "history"
+  service?: Service
+  confirmed?: boolean
+  type: "favorite" | "view" | "pin" | "disable" | "refresh" | "test" | "stop" | "policy" | "defaults" | "history"
   id?: string
   group?: Group
   policy?: Partial<Policy>

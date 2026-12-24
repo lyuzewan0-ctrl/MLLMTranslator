@@ -1,3 +1,4 @@
+import type { Metadata } from "../shared/library"
 export type QuickSetting = "low" | "none" | "disable-thinking" | "default"
 
 export const GO_ENDPOINTS = {
@@ -15,7 +16,7 @@ export function isBuiltinEndpoint(endpoint: string): boolean {
   return !endpoint || builtinEndpoints.has(endpoint.replace(/\/$/, ""))
 }
 
-export interface GoModel {
+export interface GoModel extends Metadata {
   id: string
   name: string
   protocol: "openai" | "anthropic"

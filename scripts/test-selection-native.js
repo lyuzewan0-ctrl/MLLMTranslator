@@ -19,9 +19,43 @@ app.whenReady().then(async () => {
   const savedHtml = clipboard.readHTML()
   win.show()
   win.focus()
+  // BrowserWindow.isFocused() alone can be true while another process owns
+  // the Win32 foreground. Do not send a clipboard shortcut to that process.
+  const user32 = require("koffi").load("user32.dll")
+  const foreground = user32.func("uintptr_t __stdcall GetForegroundWindow()")
+  const activate = user32.func("int __stdcall SetForegroundWindow(uintptr_t window)")
+  const hwnd = Number(win.getNativeWindowHandle().readBigUInt64LE())
+  await pause(250)
+  if (Number(foreground())!==hwnd) {
+    win.setAlwaysOnTop(true)
+    win.moveTop()
+    activate(hwnd)
+    await pause(200)
+  }
+  // Windows may deny a programmatic foreground change from a background shell.
+  // Click only the test window's own caption, restoring the cursor immediately.
+  if (Number(foreground())!==hwnd) {
+    const screen=require("electron").screen
+    const point=screen.dipToScreenPoint(screen.getCursorScreenPoint())
+    const bounds=win.getBounds()
+    const target=screen.dipToScreenPoint({x:bounds.x+100,y:bounds.y+14})
+    const at=user32.func("uintptr_t __stdcall WindowFromPoint(int64_t point)")
+    const cursor=user32.func("int __stdcall SetCursorPos(int x,int y)")
+    const mouse=user32.func("void __stdcall mouse_event(uint32_t flags,uint32_t x,uint32_t y,uint32_t data,uintptr_t extra)")
+    const packed=(BigInt(target.y)<<32n) | BigInt(target.x>>>0)
+    assert(Number(at(packed))===hwnd,"test window caption not visible")
+    try {
+      assert(cursor(target.x,target.y))
+      assert(Number(at(packed))===hwnd)
+      mouse(2,0,0,0,0)
+      mouse(4,0,0,0,0)
+      await pause(100)
+    } finally { cursor(point.x,point.y) }
+  }
   win.webContents.focus()
   await win.webContents.executeJavaScript(`const input = document.getElementById('source'); input.value = ${JSON.stringify(text)}; input.focus(); input.select()`)
-  await pause(150)
+  await pause(250)
+  assert(Number(foreground())===hwnd && win.isFocused(),"test window must own the native foreground")
   const selected = await captureSelectedText()
   assert.equal(selected.replace(/\r\n/g, "\n"), text)
   assert.equal(clipboard.readText(), original, "restore the previous plain text")

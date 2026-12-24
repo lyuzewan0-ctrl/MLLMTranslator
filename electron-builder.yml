@@ -22,7 +22,7 @@ linux:
   category: Utility
   executableName: screenshot-translator
   synopsis: Screenshot OCR translator and math parser
-  description: Screenshot OCR translator and math parser powered by OpenCode Go
+  description: Screenshot OCR translator and math parser with cloud and local models
   maintainer: Screenshot Translator Contributors <noreply@localhost>
   artifactName: ${productName}-${version}-linux-${arch}.${ext}
 deb:

@@ -19,8 +19,8 @@ const api = {
       displayId?: string
     }) => ipcRenderer.sendSync("screenshot:submit", rect),
     cancel: () => ipcRenderer.send("screenshot:cancel"),
-    onReset: (cb: () => void) =>
-      ipcRenderer.on("screenshot:reset", () => cb()),
+    onReset: (cb: (provider:string) => void) =>
+      ipcRenderer.on("screenshot:reset", (_,provider) => cb(provider)),
   },
   overlay: {
     close: () => ipcRenderer.send("overlay:close"),
@@ -47,12 +47,13 @@ const api = {
   },
   settings: {
     checkShortcuts: (shortcuts: unknown) => ipcRenderer.invoke("settings:check-shortcuts", shortcuts),
-    probe: (config: unknown) => ipcRenderer.invoke("settings:probe", config),
+    connect: (config: unknown) => ipcRenderer.invoke("settings:connect", config),
+    onChanged: (cb:()=>void) => { ipcRenderer.on("settings:changed",cb) },
     get: () => ipcRenderer.invoke("settings:get"),
     set: (patch: unknown) => ipcRenderer.invoke("settings:set", patch),
     reset: () => ipcRenderer.invoke("settings:reset"),
   },
-  openExternal: () => ipcRenderer.send("open-external"),
+  openExternal: (service:string) => ipcRenderer.send("open-external",service),
   onOverlayResult: (
     cb: (r: {
       sessionId: number

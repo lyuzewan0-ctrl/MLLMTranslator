@@ -118,3 +118,42 @@ td[data-state="disabled"],td[data-state="offline"] { color:var(--muted); }
 #samples div { display:grid; grid-template-columns:1.6fr .8fr 1fr .9fr; padding:9px 0; border-top:1px solid var(--line); }
 #samples span:last-child { text-align:right; }
 @media (max-width:660px) { nav .icon { display:none; } }
+.service-card { overflow:hidden; }
+.service-card .row select { max-width:340px; width:58%; text-overflow:ellipsis; }
+.service-card .row label, .service-card input { min-width:0; overflow-wrap:anywhere; }
+.service-card .toolbar { justify-content:space-between; }
+#recommendation,td:first-child button { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.service-card a { font-size:13px; }
+.service-card .notice { margin:0 16px 14px; padding:12px 14px; border-radius:7px; background:color-mix(in srgb,var(--accent) 7%,var(--surface)); }
+.notice strong { font-weight:550; color:var(--accent); overflow-wrap:anywhere; }
+.notice small { line-height:1.6; }
+#privacy { margin-top:18px; }
+#privacy summary { padding:14px 18px; }
+#version { margin:22px; }
+#search { flex:1; min-width:112px; padding:7px 10px; border:1px solid var(--line); border-radius:5px; background:var(--control); color:var(--text); }
+#managedProvider,#task { margin-top:9px; }
+#management small { overflow-wrap:anywhere; line-height:1.5; }
+#moreRows { margin-top:10px; width:100%; }
+td:first-child { white-space:normal; min-width:140px; }
+td:first-child small:last-child { color:var(--muted); }
+td:last-child { white-space:normal; width:158px; }
+td:last-child button:nth-child(3) { margin-right:6px; }
+@media (min-width:761px) {
+  td:last-child button:nth-child(1),td:last-child button:nth-child(4) { width:62px; }
+  td:last-child button:nth-child(2),td:last-child button:nth-child(5) { width:38px; }
+  td:last-child button:nth-child(3) { margin:0; }
+}
+td:last-child button { white-space:nowrap; }
+#historyName { overflow-wrap:anywhere; min-width:0; }
+@media (max-width:760px) {
+  #version { display:none; }
+  .service-card .row { gap:8px; flex-wrap:wrap; }
+  .service-card .row select { width:67%; }
+  #management h1 { font-size:22px; }
+  .grid-wrap tr { display:grid; grid-template-columns:minmax(0,1fr) 76px 54px 60px; }
+  .grid-wrap thead th:last-child { display:none; }
+  .grid-wrap td:last-child { grid-column:1/-1; border:none; width:auto; padding:0 10px 8px; }
+  .grid-wrap td:first-child { min-width:0; }
+  .grid-wrap td:first-child button { min-width:0; }
+  .grid-wrap td:nth-child(2) small { white-space:normal; }
+}

@@ -10,54 +10,83 @@ const model = $("model") as HTMLSelectElement
 const endpoint = $("endpoint") as HTMLInputElement
 const service = $<HTMLSelectElement>("service")
 const protocol = $<HTMLSelectElement>("protocol")
-const customKey = $<HTMLInputElement>("customKey")
 const customModel = $<HTMLInputElement>("customModel")
+const capability = $<HTMLSelectElement>("capability")
 const probe = $<HTMLButtonElement>("probe")
-let capabilities: ServiceCapabilities | null = null
+const clearKey = $<HTMLInputElement>("clearKey")
+const only = $<HTMLInputElement>("only")
+const route = $<HTMLSelectElement>("route")
+const zdr = $<HTMLInputElement>("zdr")
+const denyTraining = $<HTMLInputElement>("denyTraining")
+let saved:RendererSettings
 let probeVersion = 0
-let savedGoModel = ""
+let editedModel = false
+let connected = ""
+let selected = ""
+const active = () => service.value as RendererSettings["service"]
 
-function customDraft(): CustomService {
+function draft():Partial<RendererSettings> {
+  const custom = active() === "custom"
   return {
-    endpoint: endpoint.value.trim(), apiKey: customKey.value.trim(), model: customModel.value.trim(),
-    protocol: protocol.value === "anthropic" ? "anthropic" : "openai", capabilities,
+    service:active(), clearKey:clearKey.checked,
+    draft:{ apiKey:apiKey.value.trim(), model:custom ? customModel.value.trim() : selected,
+      zdr:zdr.checked, denyTraining:denyTraining.checked, only:only.value.trim(), sort:route.value as "price"|"latency"|"default" },
+    ...(custom && { customService:{endpoint:endpoint.value.trim(),apiKey:"",model:customModel.value.trim(),
+      protocol:protocol.value === "anthropic" ? "anthropic" as const : "openai" as const,
+      capabilities:{text:true,vision:capability.value==="vision"}} }),
   }
 }
 
-function showCapabilities(detail = "") {
-  const label = capabilities
-    ? [capabilities.text ? "划词翻译可用" : "划词翻译测试未通过",
-       capabilities.vision ? "截图翻译可用" : "截图翻译测试未通过"].join("；")
-    : "尚未测试。测试会向当前地址发送内置短文和小图。"
-  $("capabilities").textContent = [label, detail].filter(Boolean).join("\n")
-}
-
 function showService() {
-  $("manageNav").hidden = service.value === "custom"
-  $("goConfig").hidden = service.value === "custom"
-  $("customConfig").hidden = service.value !== "custom"
-}
-service.addEventListener("change", showService)
-$("customConfig").addEventListener("input", () => {
+  const id = active()
+  const custom = id === "custom"
+  const info = saved.providers?.[id]
+  const prefs = saved.profiles?.[id]
+  editedModel = false
+  connected = ""
   probeVersion++
-  capabilities = null
   probe.disabled = false
-  showCapabilities()
+  apiKey.disabled = clearKey.checked = false
+  apiKey.value = ""
+  apiKey.placeholder = prefs?.hasKey || id === "go" && saved.goApiKey ? "已保存 · 留空保留原密钥" :
+    custom || info?.local ? "无需鉴权时可留空" : "粘贴 "+(info?.name || "服务")+" 密钥"
+  selected = prefs?.model || (id === "go" ? saved.model : info?.defaultModel || "")
+  model.replaceChildren(new Option(selected || "保存后自动发现",selected))
+  zdr.checked = !!prefs?.zdr
+  denyTraining.checked = !!prefs?.denyTraining
+  only.value = prefs?.only || ""
+  route.value = prefs?.sort || "default"
+  $("customCapabilities").hidden = !custom
+  capability.value = saved.customService.capabilities?.vision === false ? "text" : "vision"
+  $("routing").hidden = !["openrouter","vercel"].includes(id)
+  $("trainingRow").hidden = id !== "openrouter"
+  $("goLink").hidden = !info?.link
+  $("goConfig").hidden = custom
+  $("customConfig").hidden = !custom
+  $("destination").textContent = (id === saved.service ? "截图和文本发送至 " : "保存后，截图和文本将发送至 ")+(info?.name || id)
+  $("billing").textContent = info?.billing || ""
+  $("recommendation").textContent = info?.local ? "优先使用视觉模型" : "可在模型管理中搜索和切换"
+  $("progress").textContent = id === saved.service ? "" : "切换服务后请保存"
+  $<HTMLButtonElement>("manage").disabled = id !== saved.service
+}
+service.addEventListener("change", () => { showService(); void management.refresh() })
+clearKey.onchange = () => { apiKey.disabled = clearKey.checked; apiKey.value = "" }
+model.onchange = () => { editedModel = true; selected = model.value }
+$("services").addEventListener("input", () => {
+  connected = ""
+  probeVersion++
+  probe.disabled = false
+  $("progress").textContent = ""
 })
-probe.addEventListener("click", async () => {
+probe.addEventListener("click",async()=>{
   const version = ++probeVersion
   probe.disabled = true
-  $("capabilities").textContent = "正在测试文本与视觉能力…"
+  $("progress").textContent = "正在连接…"
   try {
-    const result = await bridge.settings.probe(customDraft())
-    if (version !== probeVersion) return
-    capabilities = { text: result.text, vision: result.vision }
-    showCapabilities([result.textError, result.visionError].filter(Boolean).join("\n"))
-  } catch (error) {
-    if (version === probeVersion) {
-      capabilities = null
-      $("capabilities").textContent = error instanceof Error ? error.message : String(error)
-    }
+    const reply = await bridge.settings.connect(draft())
+    if (version === probeVersion) $("progress").textContent = connected = reply
+  } catch (err) {
+    if (version === probeVersion) $("progress").textContent = connected = message(err)
   } finally {
     if (version === probeVersion) probe.disabled = false
   }
@@ -189,33 +218,50 @@ function fillSelect(sel: HTMLSelectElement, langs: LanguageDef[], currentId: str
   }
 }
 
+function message(error:unknown) {
+  return (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method .*?: Error: /,"")
+}
 function showError(error: unknown) {
   statusEl.classList.add("error")
-  statusEl.textContent = error instanceof Error ? error.message : String(error)
+  statusEl.textContent = message(error)
 }
 
-const management = initLibrary(() => showPage("management"),showError, () => savedGoModel, id => { savedGoModel = id })
+const management = initLibrary(() => showPage("management"), showError, info => {
+  if (!saved || active() !== saved.service || info.service && info.service !== active()) return
+  const choices = info.rows.filter(r=>["ready","unstable","missing"].includes(r.state))
+  const current = editedModel ? selected : info.current
+  const shortList = choices.filter(r=>r.id === current || r.priority || r.favorite || choices.length<=30)
+  model.replaceChildren(...shortList.map(r=>new Option(r.name,r.id)))
+  if (!model.options.length) model.add(new Option(selected || "等待发现视觉模型",selected))
+  model.value = current || selected
+  if (model.selectedIndex<0) model.selectedIndex=0
+  model.title = model.value
+  const best = choices.find(r=>r.id === info.recommended)
+  $("recommendation").title = best?.name || ""
+  $("recommendation").textContent = best ? "推荐 "+best.name : "管理中可搜索、收藏或测速"
+  $("progress").textContent = connected || info.status
+}, async id => {
+  if (saved.service !== active()) throw Error("请先保存服务选择")
+  saved = await bridge.settings.set({service:active(),draft:{model:id}})
+  if (active() === "custom") { customModel.value = id; capability.value = saved.customService.capabilities?.vision === false ? "text" : "vision" }
+  selected = id
+  editedModel = false
+  await management.refresh()
+})
+
+function fillService(s:RendererSettings) {
+  saved = s
+  service.value = s.service
+  endpoint.value = s.customService.endpoint || ""
+  customModel.value = s.customService.model || ""
+  protocol.value = s.customService.protocol || "openai"
+  $("version").textContent = s.version ? "v"+s.version : ""
+  showService()
+}
 
 async function load() {
   const s = await bridge.settings.get()
-  apiKey.value = s.goApiKey
-  model.replaceChildren(...s.availableModels.map(({ id, name }) =>
-    new Option(id === s.defaultModel ? name + "（默认）" : name, id)))
-  if (!s.availableModels.some(({ id }) => id === s.model)) {
-    model.add(new Option(s.model, s.model))
-  }
-  model.value = s.model
-  savedGoModel = s.model
-  service.value = s.service
-  endpoint.value = s.customService.endpoint
-  customKey.value = s.customService.apiKey
-  customModel.value = s.customService.model
-  protocol.value = s.customService.protocol
-  capabilities = s.customService.capabilities
-  probeVersion++
-  probe.disabled = false
-  showService()
-  showCapabilities()
+  fillService(s)
   autoStartSection.hidden = !s.autoStartSupported
   autoStart.checked = s.autoStart
   savedShortcuts = s.shortcuts
@@ -232,11 +278,7 @@ async function load() {
 async function save() {
   const shortcuts = shortcutDraft()
   const patch: Partial<RendererSettings> = {
-    goApiKey: apiKey.value.trim(),
-    ...(model.value !== savedGoModel ? { model:model.value } : {}),
-    service: service.value === "custom" ? "custom" : "go",
-    customService: customDraft(),
-    ...(model.value !== savedGoModel ? { endpoint: "" } : {}),
+    ...draft(),
     launchAtLogin: launchAtLogin.checked,
     currentSourceId: curSource.value,
     currentTargetId: curTarget.value,
@@ -259,8 +301,7 @@ async function save() {
   }
   const result = await bridge.settings.set(patch)
   savedShortcuts = result.shortcuts
-  savedGoModel = result.model
-  model.value = result.model
+  fillService(result)
   await management.refresh()
   scheduleCheck()
   if (result.failedShortcuts.length) {
@@ -272,6 +313,7 @@ async function save() {
 }
 
 async function reset() {
+  if (!confirm("将清除全部平台密钥并恢复默认设置，是否继续？")) return
   await bridge.settings.reset()
   await load()
   statusEl.classList.remove("error")
@@ -282,10 +324,11 @@ $("save").addEventListener("click", () => void save().catch(showError))
 $("reset").addEventListener("click", () => void reset().catch(showError))
 $("goLink").addEventListener("click", (e) => {
   e.preventDefault()
-  bridge.openExternal()
+  bridge.openExternal(active())
 })
 
 document.querySelector("main")!.addEventListener("input", () => { statusEl.textContent = "" })
+bridge.settings.onChanged(() => void bridge.settings.get().then(s=>{fillService(s);void management.refresh()}))
 void load().then(() => {
-  if (service.value === "go" && !apiKey.value && document.activeElement === document.body) showPage("services")
+  if (!saved.profiles?.[active()]?.hasKey && !saved.goApiKey && active() !== "custom" && !saved.providers?.[active()]?.local && document.activeElement === document.body) showPage("services")
 }).catch(showError)

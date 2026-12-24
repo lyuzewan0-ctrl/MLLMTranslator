@@ -69,11 +69,13 @@ function setup({ primary = true, blocked = new Set() } = {}) {
     "./autostart": { syncLinuxAutoStart: async () => {} },
     "./shortcuts": require("../dist/main/shortcuts"),
     "./store": { DEFAULT_SETTINGS: structuredClone(settings), getSettings: () => structuredClone(settings), setSettings: (patch) => Object.assign(settings, patch) },
+    "./library/discovery": require("../dist/main/library/discovery"),
+    "./library/catalog": require("../dist/main/library/catalog"),
     "./library/state": require("../dist/main/library/state"),
     "./library/runtime": {
       createLibrary(quick,changed) {
         const { ModelManager } = require("../dist/main/library/manager")
-        const lib = new ModelManager({ settings: () => settings, quick, changed, read: () => ({}), write() {} })
+        const lib = new ModelManager({ settings: () => settings, quick, changed, online:()=>false, read: () => ({}), write() {} })
         lib.start = () => {}
         return lib
       },

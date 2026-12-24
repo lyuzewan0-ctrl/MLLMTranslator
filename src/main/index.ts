@@ -24,12 +24,13 @@ import {
 } from "./store"
 import { accelerator, checkShortcuts, shortcutId } from "./shortcuts"
 import type { ShortcutConfig } from "../shared/shortcuts"
-import { CustomService } from "./services"
-import { probeService } from "./probe"
+import { customEndpoint, configured, destination, isService, profile, providers, services } from "./services"
+import { connection } from "./library/discovery"
+import { validId } from "./library/catalog"
 import { DEFAULT_MODEL } from "./models"
 import { createLibrary, createSwitcher } from "./library/runtime"
 import { available } from "./library/state"
-import type { Action } from "../shared/library"
+import type { Action, Profile, Service } from "../shared/library"
 import {
   cycleLanguage,
   findLanguage,
@@ -59,6 +60,7 @@ interface OverlayResultData {
 }
 
 interface MathResultData {
+  provider?:string
   imageBase64?: string
   markdown: string
   latex: string
@@ -100,7 +102,10 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   // app.quit() does not prevent whenReady from resolving in a second process.
-  void app.whenReady().then(startApplication)
+  void app.whenReady().then(startApplication).catch(() => {
+    dialog.showErrorBox("截图翻译启动失败","请检查系统密钥环是否已解锁、配置文件是否可读，然后重启应用。")
+    app.quit()
+  })
   app.on("second-instance", () => {
     if (app.isReady()) openSettings()
   })
@@ -118,8 +123,8 @@ let pendingMathData: MathResultData | null = null
 let translationRequestId = 0
 let overlaySessionId = 0
 let selectionInProgress = false
-let overlayLanguages: Pick<ReturnType<typeof getSettings>,
-  "sourceLanguages" | "targetLanguages" | "currentSourceId" | "currentTargetId"> | null = null
+let overlayLanguages: ReturnType<typeof getSettings> | null = null
+let connectionTask: AbortController | undefined
 let mathRequestId = 0
 let translationAbortController: AbortController | null = null
 let mathAbortController: AbortController | null = null
@@ -160,8 +165,14 @@ function showNotification(title: string, body: string, silent = false): void {
 }
 
 function settingsForRenderer() {
+  const s = getSettings()
+  const profiles = Object.fromEntries(services.map(id => {
+    const {apiKey,...prefs} = profile(s,id)
+    return [id,{...prefs,hasKey:!!apiKey}]
+  }))
   return {
-    ...getSettings(),
+    ...s, goApiKey:"", customService:{...s.customService,apiKey:""}, profiles,
+    providers, version:app.getVersion?.(),
     failedShortcuts,
     availableModels: available(library.data).map(({ id, name }) => ({ id, name })),
     defaultModel: DEFAULT_MODEL,
@@ -195,12 +206,26 @@ async function applySettingsChange(
     registerShortcuts()
   }
   switcher.cancel()
-  library.settingsChanged(previous, result)
+  onProfileChange(previous,result)
   syncLaunchAtLogin(result.launchAtLogin)
   return settingsForRenderer()
 }
 
 let settingsChangeQueue = Promise.resolve()
+
+function onProfileChange(previous:ReturnType<typeof getSettings>, current:ReturnType<typeof getSettings>) {
+  connectionTask?.abort()
+  if (previous.service !== current.service || previous.customService?.endpoint !== current.customService?.endpoint ||
+      profile(previous).apiKey !== profile(current).apiKey) {
+    closeSelection()
+    cancelTranslationRequest()
+    cancelMathRequest()
+    overlaySessionId++
+    overlayWindow?.hide()
+    mathWindow?.hide()
+  }
+  library.settingsChanged(previous,current)
+}
 
 function queueSettingsChange(
   change: () => ReturnType<typeof getSettings>,
@@ -245,9 +270,10 @@ function updateTrayMenu() {
   const s = getSettings()
   const src = findLanguage(s.sourceLanguages, s.currentSourceId)
   const tgt = findLanguage(s.targetLanguages, s.currentTargetId)
-  const custom = s.service === "custom"
-  const view = library.view()
-  const model = custom ? s.customService.model : view.current
+  const view = library.switchView()
+  const model = view.current
+  const label = view.rows.find(r=>r.id===model)?.name || destination(s)
+  const favorites = view.rows.filter(r=>r.favorite && !r.priority && r.state==="ready")
   const preferred = view.rows.filter(row => row.priority).sort((a,b) => a.priority-b.priority)
   const menu = Menu.buildFromTemplate([
     { label: `源语言: ${src.name}`, enabled: false },
@@ -270,11 +296,10 @@ function updateTrayMenu() {
       click: () => toggleQuickMode(),
     },
     {
-      label: custom ? `自定义模型: ${model}` : `模型: ${model}`,
-      enabled: !custom,
-      submenu: custom ? undefined : [
-        ...preferred.map(r => ({
-          label: (r.pinned ? "★ " : "") + r.name + (r.ms ? "   " + (r.ms/1000).toFixed(2) + " 秒" : ""),
+      label: label.slice(0,72),
+      submenu: [
+        ...[...preferred,...favorites].slice(0,30).map(r => ({
+          label: (r.pinned ? "★ " : "") + r.name.slice(0,80) + (r.ms ? "   " + (r.ms/1000).toFixed(2) + " 秒" : ""),
           type: "checkbox" as const, checked: r.id === model, click: () => chooseModel(r.id),
         })),
         { type: "separator" },
@@ -302,7 +327,7 @@ function updateTrayMenu() {
   tray.setImage(makeTrayIcon())
   tray.setContextMenu(menu)
   tray.setToolTip(
-    `截图翻译 · ${quickMode ? "快速" : "思考"} · ${model} · ${src.name} → ${tgt.name}`,
+    `截图翻译 · ${quickMode ? "快速" : "思考"} · ${label.slice(0,55)} · ${src.name} → ${tgt.name}`,
   )
 }
 
@@ -342,23 +367,23 @@ function registerShortcuts() {
   failedShortcuts = failures
 }
 
-function needsGoKey(): boolean {
+function needsConfiguration(): boolean {
   const s = getSettings()
-  return s.service !== "custom" && !s.goApiKey
+  return !configured(s)
 }
 
 function triggerScreenshot() {
   library.interrupt()
   if (selectionInProgress) return
   console.log("[screenshot] Alt+S triggered, quickMode:", quickMode)
-  if (needsGoKey()) {
+  if (needsConfiguration()) {
     console.log("[screenshot] no API key, opening settings")
-    showNotification("未配置 API Key", "请先在设置中填入 OpenCode Go API Key。")
+    showNotification("未配置 API Key", "请先在设置中配置当前模型服务。")
     openSettings()
     return
   }
   cancelTranslationRequest()
-  startSelection("translate").catch((error: unknown) => {
+  startSelection("translate",destination(getSettings())).catch((error: unknown) => {
     const message = errorMessage(error)
     console.error("[screenshot] start selection failed", message)
     showNotification("截图启动失败", message)
@@ -398,13 +423,13 @@ function triggerMathCapture() {
   library.interrupt()
   if (selectionInProgress) return
   console.log("[math] Alt+M triggered, quickMode:", quickMode)
-  if (needsGoKey()) {
+  if (needsConfiguration()) {
     console.log("[math] no API key, opening settings")
-    showNotification("未配置 API Key", "请先在设置中填入 OpenCode Go API Key。")
+    showNotification("未配置 API Key", "请先在设置中配置当前模型服务。")
     openSettings()
     return
   }
-  startSelection("math").catch((error: unknown) => {
+  startSelection("math",destination(getSettings())).catch((error: unknown) => {
     const message = errorMessage(error)
     console.error("[math] start selection failed", message)
     showNotification("数学截图启动失败", message)
@@ -433,12 +458,8 @@ function cycleSource() {
 
 function cycleModel() {
   const s = getSettings()
-  if (s.service === "custom") {
-    showNotification("当前使用自定义模型", "可在设置的“模型与服务”中修改模型 ID。", true)
-    return
-  }
   library.interrupt(true)
-  switcher.trigger(library.view(),s.shortcuts.cycleModel)
+  switcher.trigger(library.switchView(),s.shortcuts.cycleModel)
 }
 
 function refreshModels() {
@@ -446,11 +467,21 @@ function refreshModels() {
   settingsWindow?.webContents.send("library:changed")
 }
 
-function chooseModel(id: string) {
-  if (getSettings().service !== "go" || !available(library.data).some(m => m.id === id)) return
-  setSettings({ model:id, endpoint:"" })
-  if (library.data.policy.fastest) library.action({ type:"policy", policy:{ fastest:false } })
-  refreshModels()
+function chooseModel(token:string) {
+  const [service,id] = JSON.parse(token)
+  if (!isService(service) || !validId(id)) return
+  const previous = getSettings()
+  const data = library.state(service)
+  if (!configured(previous,service) || !available(data).some(m=>m.id === id) ||
+      service !== previous.service && !data.favorites.includes(id)) return
+  const patch = service === "go" ? {model:id,endpoint:""} : service === "custom"
+    ? {customService:{...previous.customService,model:id}} :
+      {profiles:{[service]:{...profile(previous,service),model:id}}}
+  const result = setSettings({service,...patch})
+  onProfileChange(previous,result)
+  if (library.data.policy.fastest) library.action({type:"policy",policy:{fastest:false}})
+  settingsWindow?.webContents.send("settings:changed")
+  if (service !== previous.service) showNotification("已切换模型服务",destination(result),true)
 }
 
 function cycleTarget() {
@@ -539,7 +570,7 @@ function sendToOverlay(data: OverlayResultData): void {
   const win = ensureOverlay()
   const s = overlayLanguages || getSettings()
   const payload = {
-    ...data, sessionId: overlaySessionId,
+    ...data, sessionId: overlaySessionId, provider:destination(s),
     sourceLanguages: s.sourceLanguages, targetLanguages: s.targetLanguages,
     sourceId: s.currentSourceId, targetId: s.currentTargetId,
   }
@@ -624,6 +655,7 @@ function ensureMathWindow(): BrowserWindow {
 
 function sendToMath(data: MathResultData): void {
   const win = ensureMathWindow()
+  data = { ...data, provider:destination(getSettings()) }
   if (win.webContents.isLoading()) {
     pendingMathData = data
   } else {
@@ -746,9 +778,10 @@ function openSettings(manage = false) {
     if (manage) settingsWindow.webContents.send("library:open")
     return
   }
+  const area = screen.getDisplayMatching({ ...screen.getCursorScreenPoint(), width:1,height:1 }).workArea
   settingsWindow = new BrowserWindow({
-    width: 946,
-    height: 740,
+    width: Math.min(946,area.width),
+    height: Math.min(740,area.height),
     minWidth: 480,
     minHeight: 380,
     title: "截图翻译 · 设置",
@@ -796,6 +829,39 @@ function showCaptureError(
   }
 }
 
+type Draft = Partial<ReturnType<typeof getSettings>> & { draft?:Partial<Profile>; clearKey?:boolean }
+
+function draftSettings(input:Draft) {
+  const s = getSettings()
+  const service = input.service ?? s.service
+  if (!isService(service)) throw Error("未知平台")
+  const before = profile(s,service)
+  const p = input.draft ?? {}
+  const apiKey = input.clearKey ? "" : p.apiKey?.trim() || before.apiKey
+  const model = p.model ?? before.model
+  if (model && (!validId(model) || apiKey && model.includes(apiKey))) throw Error("模型 ID 无效")
+  const next = {...s,service}
+  for (const key of ["currentSourceId","currentTargetId","math","launchAtLogin","autoStart","shortcuts"] as const) {
+    if (input[key] !== undefined) Object.assign(next,{[key]:input[key]})
+  }
+  if (service !== "custom" && model && model !== before.model &&
+      !available(library.state(service)).some(e=>e.id===model)) throw Error("模型已不可用，请重新选择")
+  if (service === "go") {
+    next.goApiKey = apiKey
+    next.model = model
+    if (model !== before.model) next.endpoint = ""
+  } else if (service === "custom") {
+    const custom = input.customService ?? s.customService
+    if (custom.endpoint !== s.customService?.endpoint && before.apiKey && !p.apiKey && !input.clearKey)
+      throw Error("地址已更改，请重新填写密钥或选择清除，避免将旧密钥发送到新地址")
+    next.customService = {...custom,apiKey,model}
+    customEndpoint(next.customService)
+  } else {
+    next.profiles = {...s.profiles,[service]:{...before,...p,apiKey,model}}
+  }
+  return next
+}
+
 function setupIpc() {
   initScreenshotModule((base64, rect, mode: CaptureMode) => {
     if (mode === "math") onMathCaptured(base64, rect)
@@ -822,7 +888,7 @@ function setupIpc() {
     const src = s.sourceLanguages.find((language) => language.id === data.sourceId)
     const tgt = s.targetLanguages.find((language) => language.id === data.targetId)
     if (!src || !tgt) throw new Error("语言配置已变化，请重新打开翻译窗口")
-    if (s.service !== "custom" && !s.goApiKey) throw new Error("请先在设置中填写 OpenCode Go API Key，再重试")
+    if (!configured(s)) throw new Error("请先在设置中配置当前模型服务")
     cancelTranslationRequest()
     const requestId = translationRequestId
     const controller = new AbortController()
@@ -892,29 +958,32 @@ function setupIpc() {
     assertWindowSender(event.sender, settingsWindow)
     return checkShortcuts(globalShortcut, draft, DEFAULT_SETTINGS.shortcuts)
   })
-  ipcMain.handle("settings:probe", (event, config: CustomService) => {
-    assertWindowSender(event.sender, settingsWindow)
-    return probeService(config)
+  ipcMain.handle("settings:connect", async (event, input:Draft) => {
+    assertWindowSender(event.sender,settingsWindow)
+    connectionTask?.abort()
+    const controller = connectionTask = new AbortController()
+    const draft = draftSettings(input)
+    if (!configured(draft)) throw Error("请先填写密钥或本地服务信息")
+    try { return await connection(draft,controller.signal) }
+    catch (err) {
+      if (err instanceof Error && err.message.startsWith("API error")) throw err
+      throw Error("连接失败，请检查服务地址、网络及模型目录是否可用")
+    }
   })
-  ipcMain.handle("settings:set", async (event, patch: unknown) => {
-    assertWindowSender(event.sender, settingsWindow)
-    return queueSettingsChange(() => {
-      const input = patch as Partial<ReturnType<typeof getSettings>>
-      if (input?.model && input.service !== "custom" && input.model !== getSettings().model) {
-        if (!available(library.data).some(e => e.id === input.model)) throw Error("模型不可用，请重新选择")
-        if (library.data.policy.fastest) library.action({type:"policy",policy:{fastest:false}})
-      }
-      return setSettings(patch)
-    })
+  ipcMain.handle("settings:set", async (event, patch:Draft) => {
+    assertWindowSender(event.sender,settingsWindow)
+    return queueSettingsChange(() => setSettings(draftSettings(patch)))
   })
   ipcMain.handle("settings:reset", async (event) => {
     assertWindowSender(event.sender, settingsWindow)
     return queueSettingsChange(() => resetSettings())
   })
 
-  ipcMain.on("open-external", (event) => {
+  ipcMain.on("open-external", (event,service) => {
     if (!isWindowSender(event.sender, settingsWindow)) return
-    void shell.openExternal("https://opencode.ai/auth").catch((error: unknown) => {
+    const link = isService(service) && providers[service].link
+    if (!link) return
+    void shell.openExternal(link).catch((error: unknown) => {
       console.error("[external] failed to open URL:", errorMessage(error))
     })
   })
@@ -946,7 +1015,7 @@ async function startApplication() {
   library.start()
 
   // First-run: prompt for API key
-  if (needsGoKey()) {
+  if (needsConfiguration()) {
     openSettings()
   }
 

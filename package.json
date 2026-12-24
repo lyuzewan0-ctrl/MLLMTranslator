@@ -1,6 +1,6 @@
 {
   "name": "screenshot-translator",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Screenshot and selection translation with visual math OCR proofreading",
   "main": "dist/main/index.js",
   "desktopName": "ScreenshotTranslator.desktop",
@@ -11,8 +11,8 @@
     "npm": ">=10.0.0"
   },
   "scripts": {
-    "test": "node --test scripts/test-api-headers.js scripts/test-autostart.js scripts/test-custom-service.js scripts/test-models.js scripts/test-screenshot-translation.js scripts/test-text-translation.js scripts/test-translation-ipc.js",
-    "test:ui": "electron scripts/test-shortcut-settings.js && electron scripts/test-model-ui.js && electron scripts/test-math-preview.js && electron scripts/test-overlay.js",
+    "test": "node --test scripts/test-api-headers.js scripts/test-autostart.js scripts/test-custom-service.js scripts/test-models.js scripts/test-providers.js scripts/test-screenshot-translation.js scripts/test-text-translation.js scripts/test-translation-ipc.js",
+    "test:ui": "electron scripts/test-shortcut-settings.js && electron scripts/test-model-ui.js && electron scripts/test-provider-ui.js && electron scripts/test-math-preview.js && electron scripts/test-overlay.js",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "copy-assets": "node scripts/copy-assets.js",
     "build": "npm run clean && tsc -p tsconfig.main.json && tsc -p tsconfig.renderer.json && npm run copy-assets",

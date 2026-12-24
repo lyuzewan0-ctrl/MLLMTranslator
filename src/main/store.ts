@@ -1,6 +1,9 @@
+import type { Profile, Service } from "../shared/library"
+import { DiskSettings, seal, unlock, secureStorage, hasKey } from "./credentials"
+import { isService, services } from "./services"
 import Store from "electron-store"
 import { EMPTY_CUSTOM, legacyProtocol, customEndpoint, CustomService } from "./services"
-import { DEFAULT_MODEL, findModel, isBuiltinEndpoint } from "./models"
+import { DEFAULT_MODEL, isBuiltinEndpoint } from "./models"
 import type { ShortcutConfig } from "../shared/shortcuts"
 import {
   BUILTIN_SOURCE_LANGUAGES,
@@ -15,7 +18,8 @@ export interface MathSettings {
 }
 
 export interface Settings {
-  service: "go" | "custom"
+  service: Service
+  profiles: Partial<Record<Service,Profile>>
   customService: CustomService
   goApiKey: string
   model: string
@@ -31,7 +35,8 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  service: "go",
+  service: "openrouter",
+  profiles: {},
   customService: EMPTY_CUSTOM,
   goApiKey: "",
   model: DEFAULT_MODEL,
@@ -56,13 +61,30 @@ export const DEFAULT_SETTINGS: Settings = {
   },
 }
 
-const store = new Store<Settings>({
-  defaults: DEFAULT_SETTINGS,
-  name: "settings",
-})
+const store = new Store<DiskSettings>({ name:"settings" })
+let currentSettings: Settings | undefined
+
+function persist(next: Settings) {
+  if (secureStorage()) store.store = seal(next)
+  else if (!hasKey(next) || (!store.store.sealed && !hasKeyChanges(next))) store.store = next
+  else throw Error("系统密钥环不可用，请先启用并解锁 Secret Service 或 KWallet。原设置未更改。")
+  currentSettings = next
+  return next
+}
+
+function hasKeyChanges(next: Settings) {
+  const old = currentSettings
+  return !old || next.goApiKey !== old.goApiKey || next.customService.apiKey !== old.customService.apiKey ||
+    services.some(id => old.profiles[id]?.apiKey !== next.profiles[id]?.apiKey)
+}
 
 export function getSettings(): Settings {
-  return normalizeSettings(store.store)
+  if (currentSettings) return currentSettings
+  const raw = store.store
+  const s = unlock(normalizeSettings(Object.keys(raw).length ? raw : DEFAULT_SETTINGS), raw.sealed)
+  if (!raw.sealed && secureStorage() && hasKey(s)) return persist(s)
+  currentSettings = s
+  return s
 }
 
 export function setSettings(value: unknown): Settings {
@@ -71,18 +93,17 @@ export function setSettings(value: unknown): Settings {
   const next = normalizeSettings({
     ...current,
     ...patch,
+    profiles: { ...current.profiles, ...asRecord(patch.profiles) },
     shortcuts: { ...current.shortcuts, ...asRecord(patch.shortcuts) },
     math: { ...current.math, ...asRecord(patch.math) },
   })
   if (next.service === "custom") customEndpoint(next.customService)
-  store.store = next
-  return next
+  return persist(next)
 }
 
 export function resetSettings(): Settings {
   const defaults = normalizeSettings(DEFAULT_SETTINGS)
-  store.store = defaults
-  return defaults
+  return persist(defaults)
 }
 
 function normalizeSettings(value: unknown): Settings {
@@ -91,8 +112,7 @@ function normalizeSettings(value: unknown): Settings {
   const math = asRecord(data.math)
   const requestedModel = stringValue(data.model, DEFAULT_MODEL, true).trim()
   const endpoint = stringValue(data.endpoint, DEFAULT_SETTINGS.endpoint).trim()
-  // electron-store merges defaults into older files. A non-Go endpoint in the
-  // old top-level slot identifies a profile that has not yet been migrated.
+  // An old top-level non-Go endpoint identifies an unmigrated custom service.
   const legacyCustom = !isBuiltinEndpoint(endpoint)
   const custom = asRecord(data.customService)
   const caps = asRecord(custom.capabilities)
@@ -107,7 +127,18 @@ function normalizeSettings(value: unknown): Settings {
     capabilities: typeof caps.text === "boolean" && typeof caps.vision === "boolean"
       ? { text: caps.text, vision: caps.vision } : null,
   }
-  const retired = !findModel(requestedModel)
+  const profiles: Settings["profiles"] = {}
+  for (const id of services) {
+    if (id === "go" || id === "custom") continue
+    const p = asRecord(asRecord(data.profiles)[id])
+    const only = stringValue(p.only,"").trim()
+    if (only && !/^[a-zA-Z0-9_./, -]{1,250}$/.test(only)) throw Error("供应商名称格式不正确")
+    profiles[id] = {
+      apiKey:stringValue(p.apiKey,"").trim(), model:stringValue(p.model,"").trim(),
+      zdr:p.zdr === true, denyTraining:p.denyTraining === true, only,
+      sort:p.sort === "latency" || p.sort === "price" ? p.sort : "default",
+    }
+  }
   const sourceLanguages = normalizeLanguages(
     data.sourceLanguages,
     DEFAULT_SETTINGS.sourceLanguages,
@@ -126,11 +157,12 @@ function normalizeSettings(value: unknown): Settings {
   )
 
   return {
-    service: legacyCustom || data.service === "custom" ? "custom" : "go",
+    service: legacyCustom ? "custom" : isService(data.service) ? data.service : "go",
+    profiles,
     customService,
     goApiKey: legacyCustom ? "" : stringValue(data.goApiKey, DEFAULT_SETTINGS.goApiKey),
-    model: retired || legacyCustom ? DEFAULT_MODEL : requestedModel,
-    endpoint: retired || legacyCustom ? "" : endpoint,
+    model: legacyCustom ? DEFAULT_MODEL : requestedModel,
+    endpoint: legacyCustom ? "" : endpoint,
     launchAtLogin: booleanValue(data.launchAtLogin, DEFAULT_SETTINGS.launchAtLogin),
     autoStart: data.autoStart === true,
     sourceLanguages,

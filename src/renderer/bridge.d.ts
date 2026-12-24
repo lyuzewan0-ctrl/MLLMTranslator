@@ -18,7 +18,12 @@ type ShortcutConfig = import("../shared/shortcuts").ShortcutConfig
 type ShortcutReport = import("../shared/shortcuts").ShortcutReport
 
 interface RendererSettings {
-  service: "go" | "custom"
+  service: import("../shared/library").Service
+  draft?: Partial<import("../shared/library").Profile>
+  clearKey?: boolean
+  providers: Record<string,import("../shared/library").ProviderInfo>
+  profiles: Record<string,import("../shared/library").Profile & {hasKey:boolean}>
+  version?:string
   customService: CustomService
   goApiKey: string
   model: string
@@ -50,6 +55,7 @@ interface OverlayResultData {
   translated: string
   sourceLabel: string
   targetLabel: string
+  provider?:string
   loading?: boolean
   error?: string
 }
@@ -58,6 +64,7 @@ interface MathResultData {
   imageBase64?: string
   markdown: string
   latex: string
+  provider?:string
   loading?: boolean
   error?: string
   defaultFormat?: "md" | "tex"
@@ -82,7 +89,7 @@ interface BridgeApi {
       displayId?: string
     }): void
     cancel(): void
-    onReset(cb: () => void): void
+    onReset(cb: (provider:string) => void): void
   }
   overlay: {
     close(): void
@@ -100,12 +107,13 @@ interface BridgeApi {
   }
   settings: {
     checkShortcuts(shortcuts: ShortcutConfig): Promise<ShortcutReport>
-    probe(config: CustomService): Promise<ServiceCapabilities & { textError: string; visionError: string }>
+    connect(config:Partial<RendererSettings>):Promise<string>
+    onChanged(cb:()=>void):void
     get(): Promise<RendererSettings>
     set(patch: Partial<RendererSettings>): Promise<RendererSettings>
     reset(): Promise<RendererSettings>
   }
-  openExternal(): void
+  openExternal(service:string): void
   onOverlayResult(cb: (result: OverlayResultData) => void): void
 }
 

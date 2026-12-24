@@ -19,6 +19,9 @@ export interface MathResult {
 }
 
 export interface VisionCallOpts {
+  service?: import("../shared/library").Service
+  routing?: Record<string,unknown>
+  thinking?: boolean
   apiKey: string
   model: string
   endpoint?: string
@@ -40,7 +43,14 @@ interface ModelReply {
 const CLIENT_USER_AGENT = `MMTranslator/${require("../../package.json").version}`
 
 function quickModeParams(opts: VisionCallOpts): Record<string, unknown> {
-  if (!opts.quickMode || opts.custom) return {}
+  if (opts.custom) return {}
+  if (opts.thinking && opts.service === "siliconflow") return { enable_thinking: !opts.quickMode }
+  if (opts.service === "openrouter" && opts.thinking) {
+    if (opts.quickMode && opts.quickSetting === "default") return {}
+    return { reasoning:opts.quickMode ?
+      { effort:opts.quickSetting } : { enabled:true } }
+  }
+  if (!opts.quickMode) return {}
   const quick = opts.quickSetting ?? findModel(opts.model)?.quick
   if (!quick) return {}
   if (quick === "disable-thinking") return { thinking: { type: "disabled" } }
@@ -136,6 +146,7 @@ async function callOpenAIRaw(
   const endpoint = resolveEndpoint(opts.endpoint, GO_ENDPOINTS.openai)
   const body: Record<string, unknown> = {
     model: opts.model,
+    ...opts.routing,
     ...quickModeParams(opts),
     messages: [
       {
@@ -174,6 +185,7 @@ async function callAnthropicRaw(
   const endpoint = resolveEndpoint(opts.endpoint, GO_ENDPOINTS.anthropic)
   const body: Record<string, unknown> = {
     model: opts.model,
+    ...opts.routing,
     ...quickModeParams(opts),
     max_tokens: opts.maxTokens ?? 8192,
     messages: [
@@ -245,11 +257,7 @@ async function postJson(
     const json = asRecord(parsed)
 
     if (!res.ok) {
-      const error = asRecord(json?.error)
-      const detail = typeof error?.message === "string"
-        ? error.message
-        : responseText.trim().slice(0, 300) || res.statusText
-      throw new Error(`API error (${res.status}): ${detail}`)
+      throw apiError(res.status)
     }
     if (!json) {
       throw new Error("API 返回了无效的 JSON 响应")
@@ -263,7 +271,7 @@ async function postJson(
     if (error instanceof Error && error.message.startsWith("API ")) {
       throw error
     }
-    throw new Error(`API 请求失败: ${errorMessage(error)}`)
+    throw new Error("API 请求失败，请检查网络、服务地址和代理设置")
   } finally {
     clearTimeout(timeout)
     externalSignal?.removeEventListener("abort", abortFromExternal)
@@ -301,8 +309,16 @@ function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError"
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+export function apiError(status:number) {
+  const detail = status === 401 ? "认证失败，请检查当前服务的密钥" :
+    status === 402 ? "余额或额度不足，请检查服务账单" :
+    status === 403 ? "访问被拒，请检查权限、地区、订阅或隐私限制" :
+    status === 404 || status === 410 ? "端点或模型不可用，请刷新清单并重新选择" :
+    status === 429 ? "达到请求或用量限制，请稍后重试" :
+    status === 413 ? "输入过大，请缩小截图或分段翻译" :
+    status === 400 || status === 422 ? "请检查模型的视觉、协议和思考参数支持，或刷新清单" :
+    "服务暂不可用，请稍后重试"
+  return new Error(`API error (${status}) · ${detail}`)
 }
 
 /**

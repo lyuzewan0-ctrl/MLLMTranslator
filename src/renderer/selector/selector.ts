@@ -95,4 +95,7 @@ document.addEventListener("auxclick", (e) => {
   e.stopImmediatePropagation()
 }, { capture: true })
 
-window.bridge.screenshot.onReset(resetSelection)
+window.bridge.screenshot.onReset(provider=>{
+  document.getElementById("provider")!.textContent = provider ? "发送至 "+provider : ""
+  resetSelection()
+})

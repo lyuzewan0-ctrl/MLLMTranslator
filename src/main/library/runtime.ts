@@ -7,10 +7,14 @@ import { Switcher } from "../switcher"
 import { selectionActive } from "../screenshot"
 
 export function createLibrary(quick: () => boolean, changed: () => void) {
-  const storage = new Store<State>({ name:"model-library", clearInvalidConfig:true })
+  const stores = new Map<string,Store<State>>()
+  function storage(id:string) {
+    if (!stores.has(id)) stores.set(id,new Store<State>({ name:id === "go" ? "model-library" : "model-library-"+id }))
+    return stores.get(id)!
+  }
   const manager = new ModelManager({
-    read: () => storage.store,
-    write: state => { storage.store = state },
+    read: id => storage(id).store,
+    write: state => { storage(state.service).store = state },
     settings: getSettings,
     changed,
     online: () => net.isOnline(),

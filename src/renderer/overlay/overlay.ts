@@ -43,6 +43,7 @@ function fillLanguages(select: HTMLSelectElement, languages: LanguageDef[], curr
 }
 
 bridge.onOverlayResult((result) => {
+  if (result.provider) document.getElementById("title")!.textContent = "翻译 · "+result.provider
   requestSerial++
   sessionId = result.sessionId
   pendingKey = null

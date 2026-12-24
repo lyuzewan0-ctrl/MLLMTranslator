@@ -15,7 +15,8 @@ export function plan(data: State, mode: Mode, manual?: { group: Group; id?: stri
   for (const e of entries) {
     if (!e.verified && (!manual || manual.id || manual.group === "screen:quick") &&
         (manual || !e.attempted || now-e.attempted >= policy.fullHours*HOUR)) {
-      jobs.push({ id:e.id, group:"screen:quick", fixture:"short" }, { id:e.id, group:"screen:quick", fixture:"long" })
+      if (e.vision === false) jobs.push({id:e.id,group:"text:quick",fixture:"text"})
+      else jobs.push({ id:e.id, group:"screen:quick", fixture:"short" }, { id:e.id, group:"screen:quick", fixture:"long" })
     }
   }
   const groups: Group[] = manual ? [manual.group] : [`screen:${mode}`, `text:${mode}`, `math:${mode}`]
@@ -24,7 +25,7 @@ export function plan(data: State, mode: Mode, manual?: { group: Group; id?: stri
     const priority = rank(data,group).ranking.ids
     const fixtures: Fixture[] = group.startsWith("screen") ? ["short","long"] : group.startsWith("math") ? ["math"] : ["text"]
     for (const e of entries) {
-      if (!e.verified) continue
+      if (!e.verified || (!group.startsWith("text") && e.vision === false)) continue
       const hours = priority.includes(e.id) ? Math.min(policy.priorityHours,policy.fullHours) : policy.fullHours
       for (const fixture of fixtures) {
         const at = last.get(group + ":" + e.id + ":" + fixture) ?? 0

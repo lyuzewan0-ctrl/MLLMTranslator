@@ -61,6 +61,7 @@ function setFormat(fmt: "md" | "tex") {
 }
 
 bridge.math.onResult((r) => {
+  if (r.provider) document.getElementById("title")!.textContent = "数学解析 · "+r.provider
   original.hidden = !r.imageBase64
   if (r.imageBase64) original.src = "data:image/png;base64," + r.imageBase64
   else original.removeAttribute("src")

@@ -42,10 +42,10 @@ export function failure(error: unknown): Outcome {
   return /未返回有效译文|输出上限|无效的 JSON/.test(message) ? "invalid" : "error"
 }
 
-export async function benchmark(model: GoModel, group: Group, kind: Fixture, apiKey: string, signal: AbortSignal) {
+export async function benchmark(model: GoModel, group: Group, kind: Fixture, apiKey: string, signal: AbortSignal, options?: VisionCallOpts) {
   const timeout = AbortSignal.timeout(group.endsWith(":quick") ? 25000 : 45000)
   const opts: VisionCallOpts = {
-    model: model.id, protocol: model.protocol, apiKey, quickMode: group.endsWith(":quick"),
+    model:model.id, protocol:model.protocol, apiKey, ...options, maxTokens:1024, quickMode: group.endsWith(":quick"),
     quickSetting: model.quick, signal: AbortSignal.any([signal, timeout]),
   }
   const source = BUILTIN_SOURCE_LANGUAGES[0]

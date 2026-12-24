@@ -17,6 +17,7 @@ body:has(#sel:not([hidden])) #mask { background: transparent; }
   top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
   padding: 9px 14px; border-radius: 8px; white-space: nowrap;
 }
+#provider { font-size:13px; max-width:35vw; overflow:hidden; text-overflow:ellipsis; }
 #hint .icon { color: var(--accent); width: 18px; height: 18px; }
 #hint span { margin-left: 3px; padding-left: 12px; border-left: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 kbd { font: inherit; padding: 1px 4px; border: 1px solid var(--edge); border-radius: 3px; }

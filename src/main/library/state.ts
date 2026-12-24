@@ -1,11 +1,11 @@
-import type { Group, Policy, Sample } from "../../shared/library"
-import { restoreEntries, validId } from "./catalog"
+import type { Service, Group, Policy, Sample } from "../../shared/library"
+import { Entry, restoreEntries, validId } from "./catalog"
 import { Dataset, groups, rank } from "./ranking"
 
 export const HOUR = 3600_000
 export const defaults: Policy = {
-  automatic: true, fastest: false, refreshHours: 24, fullHours: 24, priorityHours: 6,
-  count: 5, days: 7, budget: 168, lead: 15, rounds: 2,
+  automatic: false, fastest: false, refreshHours: 24, fullHours: 24, priorityHours: 6,
+  count: 5, days: 7, budget: 6, lead: 15, rounds: 2,
 }
 
 export function policyFrom(p: Partial<Policy> = {}, fallback = defaults): Policy {
@@ -15,7 +15,7 @@ export function policyFrom(p: Partial<Policy> = {}, fallback = defaults): Policy
       ? value : fallback[k] as number
   }
   return {
-    automatic: typeof p.automatic === "boolean" ? p.automatic : fallback.automatic,
+    automatic: false,
     fastest: typeof p.fastest === "boolean" ? p.fastest : fallback.fastest,
     refreshHours: number("refreshHours", 1, 168), fullHours: number("fullHours", 1, 168),
     priorityHours: number("priorityHours", 1, 168), count: number("count", 1, 10),
@@ -25,6 +25,8 @@ export function policyFrom(p: Partial<Policy> = {}, fallback = defaults): Policy
 }
 
 export interface State extends Dataset {
+  favorites: string[]
+  service: Service
   checked: number
   retry: number
   cooldown: number
@@ -33,7 +35,7 @@ export interface State extends Dataset {
 }
 
 function ids(list: unknown) {
-  return Array.isArray(list) ? [...new Set(list.filter(validId))].slice(0,160) : []
+  return Array.isArray(list) ? [...new Set(list.filter(validId))].slice(0,4096) : []
 }
 
 export function prune(data: State, now = Date.now()) {
@@ -51,10 +53,10 @@ function validSample(s: Sample) {
     ["ok","invalid","timeout","error"].includes(s.result) && ["short","long","text","math","live"].includes(s.fixture)
 }
 
-export function restore(raw: Partial<State> = {}): State {
+export function restore(raw: Partial<State> = {}, service:Service = "go", seed?: Entry[]): State {
   const state: State = {
-    policy: policyFrom(raw.policy ?? {}), pins: ids(raw.pins), disabled: ids(raw.disabled),
-    entries: restoreEntries(raw.entries), checked: Number(raw.checked) || 0, retry: Number(raw.retry) || 0,
+    service, favorites:ids(raw.favorites), policy: policyFrom(raw.policy ?? {}), pins: ids(raw.pins), disabled: ids(raw.disabled),
+    entries: restoreEntries(raw.entries,seed), checked: Number(raw.checked) || 0, retry: Number(raw.retry) || 0,
     cooldown: Number(raw.cooldown) || 0, used: Math.max(0, Number(raw.used) || 0), day: raw.day ?? "",
     samples: Array.isArray(raw.samples) ? raw.samples.filter(validSample) : [], rankings: {},
   }
@@ -72,9 +74,13 @@ export function available(data: State) {
 }
 
 export function pick(data: State, id: string, group: Group) {
-  const { priority, recommended, rows } = rank(data,group)
+  const { priority, recommended, rows, balanced } = rank(data,group)
   const current = rows.find(r => r.id === id)
   if (data.policy.fastest && recommended) return recommended
+  if (data.service === "custom" && !current) return ""
+  if (data.service !== "go" && (!current || ["offline","disabled"].includes(current.state))) {
+    return balanced ?? priority[0]?.id ?? ""
+  }
   if (current && (current.state === "ready" || current.state === "missing")) return id
   if (current?.state === "unstable") {
     const recent = data.samples.filter(s => s.group === group && s.id === id).slice(-4)

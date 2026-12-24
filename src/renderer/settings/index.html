@@ -15,7 +15,7 @@
         <button aria-controls="management" id="manageNav"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16v-5m6 5V4m6 12V8"/></svg><span>模型管理</span></button>
         <button aria-controls="shortcuts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.5m3 0h.5m3 0h.5m3 0h.5M6 12h.5m3 0h.5m3 0h.5m3 0h.5M8 15h8"/></svg><span>快捷键</span></button>
       </nav>
-    </aside>
+    <small id="version"></small></aside>
     <main>
       <div class="page" id="general">
         <h1>翻译偏好</h1>
@@ -50,51 +50,67 @@
       </div>
       <div class="page" id="services" hidden>
         <h1>模型与服务</h1>
-        <section>
-          <div class="group row"><label for="service">当前服务</label>
-            <select id="service"><option value="go">OpenCode Go</option><option value="custom">自定义 API</option></select>
+        <section class="group service-card">
+          <div class="row">
+            <label for="service">模型服务</label>
+            <select id="service">
+              <option value="openrouter">OpenRouter · 推荐</option>
+              <option value="go">OpenCode Go</option>
+              <option value="siliconflow">SiliconFlow 硅基流动 · 国内推荐</option>
+              <option value="vercel">Vercel AI Gateway</option>
+              <option value="zen">OpenCode Zen / Console</option>
+              <option value="custom">自定义 API</option>
+              <option value="ollama">Ollama · 本机</option>
+              <option value="lmstudio">LM Studio · 本机</option>
+            </select>
           </div>
-        </section>
-        <section id="goConfig">
-          <h2>OpenCode Go</h2>
-          <div class="group field">
-            <label for="apiKey"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="5"/><path d="m12 12 8 8h2v-4h-3v-3h-3M7 8h.1"/></svg>API 密钥</label>
-            <input type="password" id="apiKey" placeholder="粘贴你的 Go API Key" aria-describedby="keyHelp" />
-            <small id="keyHelp">密钥保存在本机。<a id="goLink" href="#">获取 API Key ↗</a></small>
-          </div>
-          <div class="group model-panel">
-            <div class="row"><label for="model">当前模型<small id="recommendation"></small></label><select id="model"></select></div>
-            <div class="row"><label for="automatic">空闲时自动测速<small>仅发送内置样本，会消耗 API 额度。</small></label><input class="switch" type="checkbox" id="automatic"></div>
-            <div class="row"><label for="fastest">自动选择最快模型<small>按场景推荐，手动切换后关闭。</small></label><input class="switch" type="checkbox" id="fastest"></div>
-            <div class="row"><small id="progress"></small><button id="runCurrent">立即测速</button><button id="manage">模型管理</button></div>
-          </div>
-        </section>
-        <section id="customConfig" hidden>
-          <h2>自定义 API</h2>
-          <div class="group">
-            <div class="field"><label for="protocol">请求协议</label><select id="protocol">
+          <div class="notice"><strong id="destination"></strong><small id="billing"></small></div>
+          <div id="customConfig" hidden>
+            <div class="field"><label for="protocol">兼容协议</label><select id="protocol">
               <option value="openai">OpenAI Chat Completions</option><option value="anthropic">Anthropic Messages</option>
             </select></div>
-            <div class="field"><label for="endpoint">服务地址</label><input type="text" id="endpoint" placeholder="https://api.example.com/v1/chat/completions" spellcheck="false" /><small>可填写完整端点或以 /v1 结尾的基础地址。</small></div>
-            <div class="field"><label for="customKey">API Key</label><input type="password" id="customKey" autocomplete="off" placeholder="无需鉴权的本地服务可留空" /></div>
+            <div class="field"><label for="endpoint">服务地址</label><input type="text" id="endpoint" placeholder="https://api.example.com/v1" spellcheck="false" />
+            <small>支持完整端点或 /v1 基础地址。请仅向可信地址发送内容和密钥。</small></div>
             <div class="field"><label for="customModel">模型 ID</label><input type="text" id="customModel" spellcheck="false" /></div>
           </div>
-          <div class="field">
-            <button id="probe">测试文本与视觉能力</button>
-            <small id="capabilities" role="status"></small>
+          <div class="field" id="keyField">
+            <div class="toolbar"><label for="apiKey">API Key</label><a id="goLink" href="#">获取密钥 ↗</a></div>
+            <input type="password" id="apiKey" autocomplete="off" />
+            <small id="keyHelp">密钥由本机系统加密。测试连接只查询目录或额度，不生成内容。</small>
           </div>
+          <div class="row" id="goConfig"><label for="model">模型<small id="recommendation"></small></label><select id="model"></select></div>
+          <div class="row"><small id="progress" role="status"></small><button id="probe">测试连接</button><button id="manage">模型管理</button></div>
         </section>
+        <details class="group" id="privacy">
+          <summary>高级设置</summary>
+          <div id="customCapabilities" class="row"><label for="capability">自定义模型输入</label><select id="capability"><option value="vision">图片和文本</option><option value="text">仅文本</option></select></div>
+          <div id="routing">
+            <div class="row"><label for="zdr">仅使用零数据保留的上游<small>受平台资格与模型支持限制，无可用路由时请求会失败。</small></label><input class="switch" id="zdr" type="checkbox"></div>
+            <div class="row" id="trainingRow"><label for="denyTraining">禁止上游收集数据</label><input class="switch" id="denyTraining" type="checkbox"></div>
+            <div class="row"><label for="route">上游路由偏好</label><select id="route"><option value="default">平台默认</option><option value="price">价格优先</option><option value="latency">延迟优先</option></select></div>
+            <div class="field"><label for="only">仅允许这些供应商（可选）</label><input type="text" id="only" placeholder="平台供应商标识，用英文逗号分隔"></div>
+          </div>
+          <div class="row"><label for="clearKey">清除已保存的密钥<small>仅影响选中服务，保存后生效。</small></label><input type="checkbox" id="clearKey" class="switch"></div>
+        </details>
       </div>
       <div class="page" id="management" hidden>
-        <div class="toolbar"><h1>模型管理</h1><button id="refreshList">刷新清单</button><button class="primary" id="runGroup">全部测速</button></div>
+        <div class="toolbar"><h1>模型管理</h1><button id="refreshList">刷新清单</button><button class="primary" id="runGroup">测速当前模型</button></div>
+        <small id="managedProvider"></small>
         <div class="toolbar filters">
-          <select aria-label="使用场景" id="scene"><option value="screen">截图翻译</option><option value="text">划词翻译</option><option value="math">数学解析</option></select>
+          <input id="search" type="search" aria-label="搜索模型" placeholder="搜索名称或模型 ID">
+          <select id="price" aria-label="价格筛选"><option value="all">全部价格</option><option value="free">免费</option><option value="low">低价</option><option value="favorites">我的收藏</option></select>
+          <select id="sort" aria-label="排序"><option value="priority">优先顺序</option><option value="ms">速度</option><option value="rate">稳定性</option><option value="cost">价格</option><option value="value">性价比</option></select>
+        </div>
+        <div class="toolbar">
+          <select aria-label="使用场景" id="scene"><option value="screen">截图翻译</option><option value="text">文本翻译</option><option value="math">数学解析</option></select>
           <select aria-label="推理模式" id="mode"><option value="quick">快速</option><option value="thinking">思考</option></select>
           <span id="budget"></span>
         </div>
         <small id="task" role="status"></small>
         <details class="group" id="advanced">
-          <summary>进阶设置</summary>
+          <summary>高级设置</summary>
+          <div class="row"><label for="fastest">自动使用近期最快的稳定模型<small>仅在当前平台内选择，速度不代表翻译质量。手动切换后关闭。</small></label><input class="switch" type="checkbox" id="fastest"></div>
+          <small>不在后台发起推理。手动测速串行发送内置样本，按平台计入每日请求上限。</small>
           <form id="policy">
             <div id="numbers"></div>
             <div class="toolbar"><button type="button" id="resetPolicy">恢复模型默认设置</button><button class="primary">应用策略</button></div>
@@ -104,6 +120,7 @@
           <thead><tr><th>模型</th><th>中位耗时</th><th>成功率</th><th>状态</th><th>操作</th></tr></thead>
           <tbody id="models"></tbody>
         </table></div>
+        <button id="moreRows" hidden>显示更多</button>
         <small id="lastRefresh"></small>
         <dialog id="historyDialog" class="group">
           <div class="toolbar"><h2 id="historyName"></h2><button id="closeHistory">关闭</button></div>

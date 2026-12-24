@@ -20,8 +20,17 @@ function openStore(dir) {
     constructor({ name, defaults }) { super({ cwd: dir, configName: name, defaults }) }
   }
   const store = {}
+  const credentials = {}
+  const safeStorage = {
+    isEncryptionAvailable:()=>true, getSelectedStorageBackend:()=>"gnome_libsecret",
+    encryptString:value=>Buffer.from("fixture:"+value), decryptString:value=>value.toString().slice(8),
+  }
+  vm.runInNewContext(fs.readFileSync(require.resolve("../dist/main/credentials"),"utf8"), {
+    exports:credentials,process,Buffer,structuredClone,
+    require:id=>id==="electron" ? {safeStorage} : require("../dist/main/"+id),
+  })
   vm.runInNewContext(fs.readFileSync(require.resolve("../dist/main/store"), "utf8"), {
-    exports: store, require: id => id === "electron-store" ? LocalStore : require("../dist/main/" + id),
+    structuredClone, exports: store, require: id => id === "./credentials" ? credentials : id === "electron-store" ? LocalStore : require("../dist/main/" + id),
   })
   return store
 }
@@ -41,6 +50,7 @@ test("legacy Go and custom profiles survive save and restart with their shortcut
     assert.equal(config.service, custom ? "custom" : "go")
     assert.equal(config.goApiKey, custom ? "" : old.goApiKey)
     assert.equal(config.model, custom ? DEFAULT_MODEL : old.model)
+    assert(!fs.readFileSync(file,"utf8").includes(old.goApiKey))
     const service = activeService(config)
     assert.equal(service.endpoint, endpoint || GO_ENDPOINTS.anthropic)
     assert.equal(service.protocol, endpoint.endsWith("completions") ? "openai" : "anthropic")

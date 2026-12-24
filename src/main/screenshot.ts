@@ -21,6 +21,7 @@ export interface CaptureRect {
 
 let selectorWindow: BrowserWindow | null = null
 let selectorWindowReady: Promise<void> | null = null
+let generation = 0
 let currentMode: CaptureMode = "translate"
 let captureInProgress = false
 let selectionPreparing = false
@@ -115,10 +116,12 @@ export function initScreenshotModule(
     mode: CaptureMode,
     snapshot: { displayId: number; image: Electron.NativeImage } | null,
   ) => {
+    const session = generation
     console.log("[selector] submit rect:", JSON.stringify(rect), "mode:", currentMode)
     try {
       const base64 = await captureRegion(rect, snapshot)
       console.log("[selector] captured base64 len:", base64.length)
+      if (session !== generation) return
       onCaptured(base64, rect, mode)
     } catch (error: unknown) {
       const normalized = error instanceof Error ? error : new Error(String(error))
@@ -166,7 +169,8 @@ export function initScreenshotModule(
   })
 }
 
-export async function startSelection(mode?: CaptureMode): Promise<void> {
+export async function startSelection(mode?: CaptureMode, provider = ""): Promise<void> {
+  const session = generation
   if (captureInProgress || selectionPreparing) return
   if (mode) currentMode = mode
   console.log("[selector] startSelection called, mode:", currentMode)
@@ -174,7 +178,7 @@ export async function startSelection(mode?: CaptureMode): Promise<void> {
   const bounds = display.bounds
 
   if (selectorWindow && !selectorWindow.isDestroyed() && selectorWindow.isVisible()) {
-    selectorWindow.webContents.send("screenshot:reset")
+    selectorWindow.webContents.send("screenshot:reset",provider)
     selectorWindow.focus()
     return
   }
@@ -187,6 +191,7 @@ export async function startSelection(mode?: CaptureMode): Promise<void> {
       displayId: display.id,
       image: await captureDisplay(display),
     }
+    if (generation !== session) { selectionSnapshot = null; return }
     console.log("[selector] desktop frozen in", Date.now() - started, "ms")
   } finally {
     selectionPreparing = false
@@ -197,11 +202,12 @@ export async function startSelection(mode?: CaptureMode): Promise<void> {
   } else {
     await prepareSelectorWindow(bounds)
   }
+  if (generation !== session) return
   const win = selectorWindow
   if (!win || win.isDestroyed()) throw new Error("截图选择窗口不可用")
   console.log("[selector] showing prepared window")
   win.setBounds(bounds)
-  win.webContents.send("screenshot:reset")
+  win.webContents.send("screenshot:reset",provider)
   win.show()
   win.focus()
   console.log("[selector] window shown, isVisible:", win.isVisible(), "bounds:", JSON.stringify(win.getBounds()))
@@ -548,6 +554,7 @@ export function selectionActive() {
 }
 
 export function closeSelection(): void {
+  generation++
   selectionSnapshot = null
   if (selectorWindow && !selectorWindow.isDestroyed()) {
     selectorWindow.close()

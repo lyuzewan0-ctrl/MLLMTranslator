@@ -4,7 +4,7 @@ body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; u
   border-bottom: 1px solid var(--line); -webkit-app-region: drag;
 }
 #header > .icon { color: var(--accent); width: 17px; height: 17px; }
-#title { flex: 1; font-size: 13px; font-weight: 600; }
+#title { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; flex: 1; font-size: 13px; font-weight: 600; }
 #close {
   align-self: stretch; display: grid; place-items: center; width: 46px; padding: 0;
   border: 0; border-radius: 0; background: transparent; -webkit-app-region: no-drag;

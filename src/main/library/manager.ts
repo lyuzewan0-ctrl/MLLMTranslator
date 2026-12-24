@@ -1,16 +1,17 @@
 import { setTimeout as pause } from "node:timers/promises"
-import type { Action, Group, LibraryView, Mode, Scene } from "../../shared/library"
-import { activeService } from "../services"
+import type { Action, Group, LibraryView, Mode, Scene, Service } from "../../shared/library"
+import { activeService, profile, configured, destination, services, providers } from "../services"
 import type { Settings } from "../store"
 import { setVerified } from "../models"
 import { benchmark, failure } from "./benchmark"
-import { downloadCatalog, reconcile } from "./catalog"
+import { reconcile, validId } from "./catalog"
+import { discover, initial } from "./discovery"
 import { groups, rank } from "./ranking"
 import { plan, Job } from "./schedule"
 import { available, defaults, HOUR, pick, policyFrom, prune, record, restore, State } from "./state"
 
 interface Environment {
-  read(): Partial<State>
+  read(service:Service): Partial<State>
   write(data: State): void
   settings(): Settings
   changed(): void
@@ -20,7 +21,24 @@ interface Environment {
 }
 
 export class ModelManager {
-  readonly data: State
+  private states = new Map<Service,State>()
+  get data() { return this.state(this.env.settings().service || "go") }
+
+  state(id:Service, s=this.env.settings()) {
+    const cached = this.states.get(id)
+    if (cached) return cached
+    const raw = this.env.read(id)
+    const seed = id === "go" || !raw.entries?.length ? initial(id,s) : []
+    const data = restore(raw,id,seed)
+    if (id === "custom" && s.customService?.model) this.custom(data,s)
+    this.states.set(id,data)
+    return data
+  }
+
+  private custom(d:State,s:Settings) {
+    const entry = initial("custom",s)[0]
+    if (entry && validId(entry.id)) d.entries = [entry,...d.entries.filter(e=>e.id !== entry.id)]
+  }
   scene: Scene = "screen"
   private status = ""
   private task?: AbortController
@@ -31,12 +49,11 @@ export class ModelManager {
   private dirty = false
 
   constructor(private env: Environment) {
-    this.data = restore(env.read())
     this.syncModels()
   }
 
   private syncModels() {
-    setVerified(this.data.entries.filter(e => e.verified))
+    setVerified(this.state("go").entries.filter(e => e.verified))
   }
 
   start() {
@@ -56,10 +73,10 @@ export class ModelManager {
     this.task?.abort()
   }
 
-  private save() {
+  private save(data=this.data) {
     if (this.stopped) return
     try {
-      this.env.write(this.data)
+      this.env.write(data)
       this.dirty = false
     } catch {
       this.dirty = true
@@ -79,20 +96,38 @@ export class ModelManager {
   view(group = this.group(), history?: string): LibraryView {
     const s = this.env.settings()
     const d = this.data
-    const { rows, recommended } = rank(d,group)
-    const enabled = s.service === "go" && Boolean(s.goApiKey)
-    const status = !enabled ? "请先保存 Go 服务和密钥" : this.status ||
-      (d.used >= d.policy.budget ? "今日测速预算已用完" : d.cooldown > Date.now() ? "服务暂不可用，稍后重试" :
-      !rows.some(r => r.priority) ? "暂无稳定模型，可手动重测" :
-      !d.policy.automatic ? "已关闭自动测速" : recommended ? "已按近期表现推荐" : "等待空闲测速")
-    return { policy: d.policy, group, rows, recommended, enabled, status, used:d.used,
-      current: pick(d,s.model,group), checked:d.checked, running:Boolean(this.task),
+    const { rows, recommended, balanced } = rank(d,group)
+    const enabled = Boolean(configured(s))
+    const status = !enabled ? "请先保存服务和密钥" : this.status ||
+      (d.cooldown > Date.now() ? "测速冷却中，稍后再试" : "仅记录正常请求的耗时与结果状态")
+    return { policy:d.policy, group, rows, recommended:recommended ?? balanced, enabled, status, used:d.used,
+      service:s.service, provider:destination(s),
+      current:pick(d,profile(s).model,group), checked:d.checked, running:Boolean(this.task),
       history: history ? d.samples.filter(x => x.id === history && x.group === group).slice(-100).reverse() : undefined }
+  }
+
+  switchView() {
+    const s = this.env.settings()
+    const view = this.view()
+    const rows = view.rows.filter(r=>r.priority || r.favorite || r.id === view.current ||
+      view.rows.length <= 80).map(r=>({...r, name:destination(s)+" · "+r.name, id:JSON.stringify([s.service,r.id])}))
+    for (const id of services) {
+      if (id === s.service || !configured(s,id)) continue
+      const d = this.state(id)
+      if (!d.favorites.length) continue
+      for (const r of rank(d,view.group).rows) {
+        if (r.favorite && r.state === "ready") rows.push({...r,name:providers[id].name+" · "+r.name,
+          id:JSON.stringify([id,r.id]), priority:0})
+      }
+    }
+    // Cross-service choices require expanding or clicking a named favorite.
+    return {...view,rows,current:JSON.stringify([s.service,view.current])}
   }
 
   action(action: Action) {
     if (!action || typeof action !== "object") throw Error("无效操作")
     const d = this.data
+    if (action.service && action.service !== d.service) throw Error("服务已改变，请重新操作")
     prune(d)
     const group = action.group && groups.includes(action.group) ? action.group : this.group()
     const id = action.id
@@ -107,26 +142,30 @@ export class ModelManager {
         break
       case "refresh":
       case "test":
-        if (s.service !== "go" || !s.goApiKey) throw Error("请先保存 Go 服务和密钥")
+        if (!configured(s)) throw Error("请先保存服务和密钥")
+        if (action.type === "test" && (action.confirmed !== true || !id || !entry || entry.offline || d.disabled.includes(id) ||
+            (!group.startsWith("text") && entry.vision === false))) throw Error("请确认费用并选择一个适用模型")
         if (this.task || this.users) throw Error("有任务正在运行，请稍后再试")
-        if (!this.env.online()) throw Error("当前离线，已保留本地模型")
+        if (!providers[s.service].local && s.service !== "custom" && !this.env.online()) throw Error("当前离线，已保留本地模型")
         if (action.type === "test" && d.cooldown > Date.now()) throw Error("服务冷却中，请稍后再试")
         this.launch(action.type === "refresh" ? "refresh" : {group,id})
         break
       case "policy":
       case "defaults":
+      case "favorite":
       case "pin":
       case "disable": {
         if (action.type === "defaults") {
           d.policy = { ...defaults }
           d.disabled = []
           d.pins = []
+          d.favorites = []
           d.rankings = {}
         } else if (action.type === "policy") {
           d.policy = policyFrom(action.policy ?? {}, d.policy)
         } else {
           if (!entry || !id) throw Error("请选择模型")
-          const list = action.type === "pin" ? d.pins : d.disabled
+          const list = action.type === "favorite" ? d.favorites : action.type === "pin" ? d.pins : d.disabled
           if (list.includes(id)) list.splice(list.indexOf(id),1)
           else {
             if (action.type === "disable" && available(d).every(e => e.id === id)) throw Error("请至少保留一个可用模型")
@@ -147,16 +186,34 @@ export class ModelManager {
   }
 
   settingsChanged(previous: Settings, current: Settings) {
-    if (previous.service !== current.service || previous.goApiKey !== current.goApiKey) {
-      this.interrupt()
-      this.status = ""
-      this.data.cooldown = 0
+    const switched = previous.service !== current.service
+    const customChanged = current.service === "custom" && (previous.customService?.endpoint !== current.customService?.endpoint ||
+      previous.customService?.protocol !== current.customService?.protocol)
+    const keyChanged = profile(previous).apiKey !== profile(current).apiKey
+    this.interrupt()
+    this.status = ""
+    const d = this.data
+    if (current.service === "custom") {
+      if (customChanged) {
+        d.entries = []
+        d.samples = []
+        d.favorites = []
+        d.disabled = []
+        d.pins = []
+        d.checked = 0
+        d.rankings = {}
+      }
+      this.custom(d,current)
     }
-    this.env.changed()
+    if (profile(previous,current.service).model !== profile(current).model) d.policy.fastest = false
+    this.save()
+    if (configured(current) && current.service !== "custom" && (switched || keyChanged || !d.checked)) {
+      this.tick(true)
+    }
   }
 
   // User requests preempt both scheduled and manual tests. Keep only a bounded
-  // timing record. No user payload, API error text or custom provider ID enters it.
+  // timing record. No user payload, endpoint, key or API error enters it.
   async user<T extends { translated?: string; markdown?: string; latex?: string }>(
     scene: Scene, s: Settings, quick: boolean, signal: AbortSignal,
     call: (opts: ReturnType<typeof activeService>) => Promise<T>,
@@ -164,8 +221,14 @@ export class ModelManager {
     this.interrupt()
     this.scene = scene
     const group: Group = `${scene}:${quick ? "quick" : "thinking"}`
-    const id = s.service === "custom" ? s.model : pick(this.data,s.model,group)
-    const opts = activeService(id === s.model ? s : { ...s, model:id, endpoint:"" })
+    const d = this.state(s.service,s)
+    const id = pick(d,profile(s).model,group)
+    if (s.service === "custom" && scene === "text" && s.customService.capabilities?.text === false &&
+        id === s.customService.model) throw Error("当前自定义模型未通过文本验证，请在设置中更新能力")
+    if (!configured(s)) throw Error("请先在设置中配置模型服务")
+    const entry = available(d).find(e=>e.id === id && (scene === "text" || e.vision !== false))
+    if (!entry) throw Error(scene === "text" ? "没有可用模型，请刷新清单" : "当前平台没有可用视觉模型，请刷新清单或选择支持图片的模型")
+    const opts = activeService(s,entry)
     this.users++
     const start = performance.now()
     let result: import("../../shared/library").Outcome = "error"
@@ -178,14 +241,14 @@ export class ModelManager {
       throw err
     } finally {
       this.users--
-      if (!opts.custom && !signal.aborted && !this.stopped) {
-        record(this.data, { id, group, fixture:"live", at:Date.now(), ms:Math.round(performance.now()-start), result }, false)
-        this.save()
+      if (!signal.aborted && !this.stopped && this.states.get(s.service) === d) {
+        record(d, { id, group, fixture:"live", at:Date.now(), ms:Math.round(performance.now()-start), result }, false)
+        this.save(d)
       }
     }
   }
 
-  tick() {
+  tick(force=false) {
     if (this.stopped || this.task || this.users) return
     const d = this.data
     const day = d.day
@@ -194,52 +257,54 @@ export class ModelManager {
     if (day !== d.day) this.status = ""
     if (this.dirty || before !== d.samples.length || day !== d.day) this.save()
     const s = this.env.settings()
-    if (this.dirty || s.service !== "go" || !s.goApiKey || !this.env.online() || !this.env.idle()) return
-    if (Date.now() >= Math.max(d.retry,d.checked + d.policy.refreshHours*HOUR)) this.launch("auto")
-    else if (d.policy.automatic && d.used < d.policy.budget && Date.now() >= d.cooldown && plan(d,this.mode()).length) {
-      this.launch("auto")
-    }
+    if (this.dirty || !configured(s) || s.service === "custom" || !providers[s.service].local && !this.env.online()) return
+    if (force || this.env.idle() && Date.now() >= Math.max(d.retry,d.checked+d.policy.refreshHours*HOUR)) this.launch("refresh")
   }
 
-  private launch(request: "auto" | "refresh" | {group: Group; id?: string}) {
+  private launch(request: "refresh" | {group: Group; id?: string}) {
     const controller = new AbortController()
     this.task = controller
-    this.automaticTask = request === "auto"
+    this.automaticTask = request === "refresh"
+    const d = this.data
     this.status = "准备测速…"
     void this.run(controller.signal,request).catch(() => {
-      this.status = controller.signal.aborted ? "测速已暂停" : "任务中断，已保留本地模型"
+      this.status = controller.signal.aborted ? "任务已停止" : "任务中断，已保留本地模型"
     }).finally(() => {
       this.task = undefined
-      this.save()
+      if (d !== this.data) {
+        this.status = ""
+        this.tick(true)
+      }
+      this.save(d)
     })
   }
 
-  private async run(signal: AbortSignal, request: "auto" | "refresh" | {group: Group; id?: string}) {
+  private async run(signal:AbortSignal, request:"refresh" | {group:Group;id?:string}) {
     const d = this.data
-    const automatic = typeof request === "string"
-    if (request === "refresh" || (request === "auto" && Date.now() >= Math.max(d.retry,d.checked+d.policy.refreshHours*HOUR))) {
-      this.status = "正在检查官方清单…"
+    if (request === "refresh") {
+      this.status = "正在检查模型清单…"
       try {
-        const incoming = await downloadCatalog(signal)
+        const incoming = await discover(this.env.settings(),signal)
         signal.throwIfAborted()
-        const entries = reconcile(d.entries,incoming,Date.now())
-        if (!entries.some(e => e.verified && !e.offline && !d.disabled.includes(e.id))) throw Error("清单中没有已启用模型")
-        d.entries = entries
+        if (d.service === "go") d.entries = reconcile(d.entries,incoming,Date.now())
+        else {
+          const ids = new Set(incoming.map(e=>e.id))
+          const missing = d.entries.filter(e=>!ids.has(e.id) && (d.favorites.includes(e.id) ||
+            d.pins.includes(e.id) || d.samples.some(s=>s.id===e.id))).map(e=>({...e,offline:true}))
+          d.entries = [...incoming,...missing].slice(0,4096)
+        }
         d.checked = Date.now()
         d.retry = 0
         this.syncModels()
-        this.status = "清单已更新"
-      } catch {
+        this.status = "清单已更新 · "+incoming.length+" 个模型"
+      } catch (err) {
         signal.throwIfAborted()
         d.retry = Date.now()+HOUR
-        this.status = "清单更新失败，继续使用本地模型"
-        return
+        this.status = err instanceof Error && err.message.startsWith("API error") ? err.message : "清单更新失败，继续使用本地模型"
       }
-      this.save()
-      if (request === "refresh") return
+      return
     }
-    if (automatic && (!d.policy.automatic || d.cooldown > Date.now())) return
-    const queue = plan(d,this.mode(),automatic ? undefined : request)
+    const queue = plan(d,this.mode(),request).slice(0,2)
     const rejected = new Set<string>()
     let done = 0
     let failures = 0
@@ -249,14 +314,10 @@ export class ModelManager {
       signal.throwIfAborted()
       if (done) await pause(1500,undefined,{signal})
       const s = this.env.settings()
-      if (s.service !== "go" || !s.goApiKey || this.users || !this.env.online() ||
-          (automatic && (!d.policy.automatic || !this.env.idle()))) {
-        this.status = "测速已暂停"
-        return
-      }
+      if (s.service !== d.service || !configured(s) || this.users) return
       const entry = d.entries.find(e => e.id === job.id)!
       const pending = !entry.verified
-      const reply = await this.attempt(job,s.goApiKey,signal,done+1,queue.length)
+      const reply = await this.attempt(job,s,signal,done+1,queue.length)
       if (!reply) return
       const { sample, status, network } = reply
       if (network || [401,402,403,429].includes(status)) {
@@ -282,11 +343,12 @@ export class ModelManager {
         return
       }
     }
+    if (done) d.cooldown = Date.now()+30000
     if (done) this.status = `测速完成 · ${done-failures}/${done} 有效`
     else if (this.status === "准备测速…") this.status = "暂无待测模型"
   }
 
-  private async attempt(job: Job, key: string, signal: AbortSignal, n: number, total: number) {
+  private async attempt(job: Job, settings: Settings, signal: AbortSignal, n: number, total: number) {
     const d = this.data
     const entry = d.entries.find(e => e.id === job.id)!
     for (const fallback of [false,true]) {
@@ -296,13 +358,16 @@ export class ModelManager {
         return
       }
       d.used++
+      d.cooldown = Date.now()+30000
       this.status = `测速 ${n}/${total} · ${entry.name}`
       this.save()
       if (this.dirty) return
       signal.throwIfAborted()
-      const response = await benchmark(fallback ? {...entry,quick:"default"} : entry,job.group,job.fixture,key,signal)
+      const target = fallback ? {...entry,quick:"default" as const} : entry
+      const opts = activeService(settings,target)
+      const response = await benchmark(target,job.group,job.fixture,opts.apiKey,signal,opts)
       signal.throwIfAborted()
-      if (!fallback && job.group.endsWith(":quick") && entry.quick !== "default" && [400,422].includes(response.status)) {
+      if (d.service === "go" && !fallback && job.group.endsWith(":quick") && entry.quick !== "default" && [400,422].includes(response.status)) {
         await pause(1500,undefined,{signal})
         if (!this.env.online() || (this.automaticTask && !this.env.idle())) { this.status = "测速已暂停"; return }
         continue

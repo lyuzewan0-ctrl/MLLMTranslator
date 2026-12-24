@@ -129,7 +129,7 @@ test("user traffic interrupts tests, records timing without content, skips cance
   t.mock.method(global,"fetch",(_,init)=>new Promise((_,reject)=>{
     init.signal.addEventListener("abort",()=>reject(new DOMException("aborted","AbortError")))
   }))
-  m.action({type:"test",id:a})
+  m.action({type:"test",confirmed:true,id:a})
   const s={service:"go",model:a,goApiKey:"PRIVATE"}
   const cb=async()=>({translated:"PRIVATE",raw:"PRIVATE"})
   const control=new AbortController()
@@ -150,13 +150,13 @@ test("idle, offline and custom-service gates, rate limits and persisted daily bu
   for(const env of [{idle:()=>false},{online:()=>false},{settings:()=>({service:"custom",goApiKey:"x"})}])library(env).tick()
   assert.equal(count,0)
   const m=library()
-  m.action({type:"test",id:a})
+  m.action({type:"test",confirmed:true,id:a})
   await finish(m)
   assert(m.data.cooldown>Date.now())
   assert.equal(m.data.samples.length,0)
   m.data.cooldown=0
   m.data.policy.budget=1
-  m.action({type:"test",id:a})
+  m.action({type:"test",confirmed:true,id:a})
   await finish(m)
   assert.equal(count,1)
   assert.equal(restore(m.data).used,1)
@@ -178,7 +178,7 @@ test("new model falls back once on rejected quick parameters before admission",a
     return Response.json({choices:[{message:{content:JSON.stringify({recognized:fixtures.short.source,translated:"你好世界，这是一张测试图片"})}}]})
   })
   assert(!findModel(entry.id))
-  m.action({type:"test",id:entry.id})
+  m.action({type:"test",confirmed:true,id:entry.id})
   for(let i=0;i<80 && !entry.verified;i++) await wait(40)
   m.interrupt()
   await finish(m)
@@ -188,7 +188,7 @@ test("new model falls back once on rejected quick parameters before admission",a
 })
 
 test("nonpriority current remains visible, reverse wraps, negative and scaled work areas stay in DIP",()=>{
-  const m=library({settings:()=>({model:builtins()[8].id})})
+  const m=library({settings:()=>({service:"go",model:builtins()[8].id})})
   const {first,current,all}=choices(m.view())
   assert.equal(first,5)
   assert.equal(all.indexOf(current),8)
