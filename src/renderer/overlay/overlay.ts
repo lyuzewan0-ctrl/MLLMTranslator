@@ -1,3 +1,4 @@
+import { t, onLocale, languageName, message } from "../localize.js"
 export {}
 
 const loading = document.getElementById("loading") as HTMLDivElement
@@ -25,10 +26,10 @@ function draftKey(): string {
 function updateState(): void {
   const dirty = Boolean(translatedKey && translatedKey !== draftKey())
   statusEl.textContent = pendingKey !== null
-    ? (pendingKey === draftKey() ? "翻译中…" : "原文或语言已修改，可重新翻译")
-    : dirty ? "原文或语言已修改，待重新翻译" : ""
+    ? (pendingKey === draftKey() ? t("result.pending") : t("result.changed"))
+    : dirty ? t("result.stale") : ""
   translateBtn.disabled = !srcEl.value.trim() || pendingKey === draftKey()
-  translateBtn.innerHTML = `${tgtEl.textContent ? "重新翻译" : "翻译"} <kbd>Ctrl+Enter</kbd>`
+  translateBtn.querySelector("span")!.textContent = t(tgtEl.textContent ? "result.again" : "result.translate")
   tgtEl.classList.toggle("stale", dirty)
 }
 
@@ -36,14 +37,35 @@ function fillLanguages(select: HTMLSelectElement, languages: LanguageDef[], curr
   select.replaceChildren(...languages.map((language) => {
     const option = document.createElement("option")
     option.value = language.id
-    option.textContent = language.name
+    option.textContent = languageName(language)
     return option
   }))
   select.value = current
 }
 
+let session: OverlayResultData | undefined
+let detected = ""
+let translatedTo = ""
+
+function updateLabels() {
+  if (!session) return
+  if (session.provider) document.getElementById("title")!.textContent = t("result.title")+" · "+session.provider
+  srcLabel.textContent = t("result.original") + (detected ? " · "+detected : "")
+  const lang = session.targetLanguages.find(l => l.id === translatedTo)
+  tgtLabel.textContent = lang ? languageName(lang) : t("result.translated")
+}
+
+onLocale(name => {
+  if (!session) return
+  if (name) session.provider = name
+  fillLanguages(sourceLanguage, session.sourceLanguages, sourceLanguage.value)
+  fillLanguages(targetLanguage, session.targetLanguages, targetLanguage.value)
+  updateLabels()
+  updateState()
+})
+
 bridge.onOverlayResult((result) => {
-  if (result.provider) document.getElementById("title")!.textContent = "翻译 · "+result.provider
+  session = result
   requestSerial++
   sessionId = result.sessionId
   pendingKey = null
@@ -52,8 +74,9 @@ bridge.onOverlayResult((result) => {
   content.hidden = Boolean(result.loading)
   srcEl.value = result.recognized || ""
   tgtEl.textContent = result.translated || ""
-  srcLabel.textContent = result.detected ? `原文 · ${result.detected}` : "原文"
-  tgtLabel.textContent = result.targetLabel || "译文"
+  detected = result.detected
+  translatedTo = result.translated ? result.targetId : ""
+  updateLabels()
   fillLanguages(sourceLanguage, result.sourceLanguages, result.sourceId)
   fillLanguages(targetLanguage, result.targetLanguages, result.targetId)
   errorEl.textContent = result.error || ""
@@ -72,7 +95,6 @@ async function translate(): Promise<void> {
   const serial = ++requestSerial
   const key = draftKey()
   const input = { sessionId, text: srcEl.value, sourceId: sourceLanguage.value, targetId: targetLanguage.value }
-  const targetName = targetLanguage.selectedOptions[0]?.textContent || "译文"
   pendingKey = key
   errorEl.hidden = true
   updateState()
@@ -81,13 +103,13 @@ async function translate(): Promise<void> {
     if (serial !== requestSerial || !result) return
     // Keep edits made during the request. Only the translation changes.
     tgtEl.textContent = result.translated
-    tgtLabel.textContent = targetName
-    srcLabel.textContent = input.sourceId === "auto" && draftKey() === key
-      ? `原文 · ${result.detected_language}` : "原文"
+    translatedTo = input.targetId
+    detected = input.sourceId === "auto" && draftKey() === key ? result.detected_language : ""
+    updateLabels()
     translatedKey = key
   } catch (error: unknown) {
     if (serial !== requestSerial) return
-    errorEl.textContent = error instanceof Error ? error.message : String(error)
+    errorEl.textContent = message(error)
     errorEl.hidden = false
   } finally {
     if (serial === requestSerial) {
@@ -106,11 +128,13 @@ function close(): void {
 document.getElementById("close")!.addEventListener("click", close)
 translateBtn.addEventListener("click", () => void translate())
 srcEl.addEventListener("input", () => {
-  srcLabel.textContent = "原文"
+  detected = ""
+  updateLabels()
   updateState()
 })
 sourceLanguage.addEventListener("change", () => {
-  srcLabel.textContent = "原文"
+  detected = ""
+  updateLabels()
   updateState()
 })
 targetLanguage.addEventListener("change", updateState)
@@ -128,7 +152,7 @@ document.querySelectorAll<HTMLButtonElement>(".copy").forEach((button) => {
     const text = button.dataset.target === "src" ? srcEl.value : tgtEl.textContent
     if (!text) return
     bridge.overlay.copy(text)
-    button.textContent = "已复制"
-    setTimeout(() => (button.textContent = "复制"), 900)
+    button.textContent = t("common.copied")
+    setTimeout(() => (button.textContent = t("common.copy")), 900)
   })
 })

@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.mjs"
 import { DEFAULT_MODEL, findModel, GO_ENDPOINTS } from "./models"
 import type { Profile, ProviderInfo, Service } from "../shared/library"
 import type { GoModel } from "./models"
@@ -30,15 +31,15 @@ export function legacyProtocol(endpoint: string, model: string): Protocol {
 }
 
 export function customEndpoint(config: CustomService): string {
-  if (!config.model.trim()) throw new Error("请填写模型 ID")
+  if (!config.model.trim()) throw new Error(t("service.missingId"))
   let url: URL
   try {
     url = new URL(config.endpoint)
   } catch {
-    throw new Error("请填写完整的 HTTP 或 HTTPS 服务地址")
+    throw new Error(t("service.missingUrl"))
   }
   if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.hash || url.search) {
-    throw new Error("服务地址须为 HTTP 或 HTTPS，密钥请填在 API Key 栏")
+    throw new Error(t("service.invalidUrl"))
   }
   const route = config.protocol === "anthropic" ? "messages" : "chat/completions"
   const path = url.pathname.replace(/\/+$/, "")
@@ -60,37 +61,37 @@ const lite = "google/gemini-2.5-flash-lite"
 export const providers: Record<Service, Provider> = {
   openrouter: {
     name:"OpenRouter", defaultModel:lite, link:"https://openrouter.ai/settings/keys",
-    billing:"按量付费，也有免费模型。请求由网关转发给上游供应商。", base:router,
+    get billing() { return t("billing.router") }, base:router,
     catalog:router+"/models", quota:router+"/key",
   },
   go: {
     name:"OpenCode Go", defaultModel:DEFAULT_MODEL, link:"https://opencode.ai/auth",
-    billing:"订阅共享额度，超限可能扣余额。官方面向编码代理，翻译前请确认适用条款。",
+    get billing() { return t("billing.go") },
     base:consoleBase+"/go", catalog:consoleBase+"/go/v1/models", quota:consoleBase+"/go/v1/usage",
   },
   siliconflow: {
-    name:"SiliconFlow 硅基流动", defaultModel:"Qwen/Qwen3.5-35B-A3B", link:"https://cloud.siliconflow.cn/me/account/ak",
-    billing:"人民币按量计费，部分模型分档定价。请留意实名认证和限速要求。",
+    get name() { return t("service.siliconName") }, defaultModel:"Qwen/Qwen3.5-35B-A3B", link:"https://cloud.siliconflow.cn/me/account/ak",
+    get billing() { return t("billing.silicon") },
     base:silicon, catalog:silicon+"/models?sub_type=chat", quota:silicon+"/user/info",
   },
   vercel: {
     name:"Vercel AI Gateway", defaultModel:lite, link:"https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys",
-    billing:"按量扣除团队额度。网关可能在供应商之间路由。", base:gateway,
+    get billing() { return t("billing.vercel") }, base:gateway,
     catalog:gateway+"/models", quota:gateway+"/credits",
   },
   zen: {
     name:"OpenCode Zen / Console", defaultModel:"qwen3.8-flash", link:"https://opencode.ai/auth",
-    billing:"按量扣除工作区余额。免费模型可能使用输入和输出训练。", base:consoleBase,
+    get billing() { return t("billing.zen") }, base:consoleBase,
     catalog:consoleBase+"/v1/models",
   },
-  custom: { name:"自定义 API", defaultModel:"", billing:"费用、隐私与数据去向取决于你填写的服务。", base:"", catalog:"" },
+  custom: { get name() { return t("service.custom") }, defaultModel:"", get billing() { return t("billing.custom") }, base:"", catalog:"" },
   ollama: {
     name:"Ollama", defaultModel:"", local:true, base:"http://127.0.0.1:11434/v1",
-    catalog:"http://127.0.0.1:11434/api/tags", billing:"本机端口 11434，启动 Ollama 并下载模型后保存。排除已知云模型。",
+    catalog:"http://127.0.0.1:11434/api/tags", get billing() { return t("billing.ollama") },
   },
   lmstudio: {
     name:"LM Studio", defaultModel:"", local:true, base:"http://127.0.0.1:1234/v1",
-    catalog:"http://127.0.0.1:1234/api/v1/models", billing:"本机端口 1234，在 Developer 中启动本地服务器后保存。",
+    catalog:"http://127.0.0.1:1234/api/v1/models", get billing() { return t("billing.studio") },
   },
 }
 export const services = Object.keys(providers) as Service[]
@@ -111,7 +112,7 @@ export function configured(s: Settings, id = s.service) {
 }
 export function destination(s: Settings) {
   if (s.service === "custom") {
-    try { return "自定义 · " + new URL(s.customService.endpoint).host } catch { return "自定义 API" }
+    try { return t("service.customName")+" · " + new URL(s.customService.endpoint).host } catch { return t("service.custom") }
   }
   return providers[s.service]?.name || "OpenCode Go"
 }

@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.mjs"
 import { safeStorage } from "electron"
 import type { Settings } from "./store"
 import { services } from "./services"
@@ -30,7 +31,7 @@ export function seal(settings: Settings): DiskSettings {
     const id = key as Service
     if (!plain) continue
     const bytes = safeStorage.encryptString(plain)
-    if (safeStorage.decryptString(bytes) !== plain) throw Error("系统密钥环校验失败，未覆盖原配置")
+    if (safeStorage.decryptString(bytes) !== plain) throw Error(t("vault.verify"))
     sealed[id] = bytes.toString("base64")
     assign(copy,id,"")
   }
@@ -45,7 +46,7 @@ export function unlock(s: Settings, sealed: Sealed = {}) {
       if (!secureStorage()) throw Error()
       assign(s,id,safeStorage.decryptString(Buffer.from(cipher,"base64")))
     } catch {
-      throw Error("无法解锁系统密钥环，原配置保持不变。请解锁密钥环并重启应用。")
+      throw Error(t("vault.unlock"))
     }
   }
   return s

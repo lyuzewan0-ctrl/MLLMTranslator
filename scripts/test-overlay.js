@@ -32,7 +32,7 @@ const result = (text) => ({ recognized: "must not overwrite edits", translated: 
 
 app.whenReady().then(async () => {
   win = new BrowserWindow({ width: 480, height: 480, show: false, frame: false, webPreferences: {
-    preload: path.join(__dirname, "../dist/preload/preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false,
+    preload: path.join(__dirname, "../dist/preload/preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, additionalArguments:["--ui-locale=zh-CN"], backgroundThrottling: false,
   } })
   await win.loadFile(path.join(__dirname, "../dist/renderer/overlay/index.html"))
   win.webContents.send("overlay:result", payload)

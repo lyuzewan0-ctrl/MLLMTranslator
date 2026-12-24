@@ -1,3 +1,4 @@
+import { t, locale } from "../i18n/index.mjs"
 import {
   BrowserWindow,
   desktopCapturer,
@@ -146,7 +147,7 @@ export function initScreenshotModule(
     if (!rect) {
       selectorWindow?.hide()
       event.returnValue = false
-      setImmediate(() => onCaptureError?.(new Error("无效的截图区域"), null, mode))
+      setImmediate(() => onCaptureError?.(new Error(t("capture.invalid")), null, mode))
       return
     }
 
@@ -204,7 +205,7 @@ export async function startSelection(mode?: CaptureMode, provider = ""): Promise
   }
   if (generation !== session) return
   const win = selectorWindow
-  if (!win || win.isDestroyed()) throw new Error("截图选择窗口不可用")
+  if (!win || win.isDestroyed()) throw new Error(t("capture.window"))
   console.log("[selector] showing prepared window")
   win.setBounds(bounds)
   win.webContents.send("screenshot:reset",provider)
@@ -239,6 +240,7 @@ function prepareSelectorWindow(bounds = screen.getPrimaryDisplay().bounds): Prom
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      additionalArguments: ["--ui-locale=" + locale()],
     },
   })
   selectorWindow = win
@@ -295,15 +297,15 @@ async function captureDisplayWithElectron(display: Electron.Display): Promise<El
       fetchWindowIcons: false,
     }),
     CAPTURE_TIMEOUT_MS,
-    "屏幕捕获超时，请重试",
+    t("capture.timeout"),
   )
   const displayIndex = displays.findIndex((candidate) => candidate.id === display.id)
   const source = sources.find((candidate) => candidate.display_id === String(display.id))
     ?? sources[displayIndex]
     ?? sources[0]
-  if (!source) throw new Error("no screen source")
+  if (!source) throw new Error(t("capture.noSource"))
   if (!source.thumbnail || source.thumbnail.isEmpty()) {
-    throw new Error("captured thumbnail is empty")
+    throw new Error(t("capture.empty"))
   }
   return source.thumbnail
 }
@@ -320,7 +322,7 @@ async function captureRegion(
   const img = snapshot?.displayId === display.id
     ? snapshot.image
     : await captureDisplay(display)
-  if (!img || img.isEmpty()) throw new Error("captured thumbnail is empty")
+  if (!img || img.isEmpty()) throw new Error(t("capture.empty"))
 
   // Screen coordinates are DIP-based and may be negative on secondary
   // displays. Convert them to coordinates local to the selected thumbnail.
@@ -455,7 +457,7 @@ function ensureWindowsCaptureHelper(): Promise<void> {
       rejectAllHelperCaptures(error)
     })
     child.once("exit", (code) => {
-      const error = new Error(`Windows capture helper exited (${code ?? "unknown"})`)
+      const error = new Error(t("capture.exited", { code:code ?? t("quota.unknown") }))
       captureHelper = null
       captureHelperReady = false
       captureHelperStart = null
@@ -470,7 +472,7 @@ async function captureWindowsDisplay(display: Electron.Display): Promise<Electro
   await ensureWindowsCaptureHelper()
   const helper = captureHelper
   if (!helper || !captureHelperReady || helper.killed) {
-    throw new Error("Windows capture helper is unavailable")
+    throw new Error(t("capture.helper"))
   }
 
   const origin = screen.dipToScreenPoint({ x: display.bounds.x, y: display.bounds.y })
@@ -481,7 +483,7 @@ async function captureWindowsDisplay(display: Electron.Display): Promise<Electro
   return new Promise<Electron.NativeImage>((resolve, reject) => {
     const timer = setTimeout(() => {
       pendingHelperCaptures.delete(id)
-      reject(new Error("Windows 屏幕捕获超时"))
+      reject(new Error(t("capture.winTimeout")))
     }, CAPTURE_TIMEOUT_MS)
     pendingHelperCaptures.set(id, { resolve, reject, timer })
     helper.stdin.write(`${id}|${origin.x}|${origin.y}|${width}|${height}\n`, "utf8", (error) => {
@@ -512,13 +514,13 @@ function handleCaptureHelperResponse(line: string): void {
   if (status !== "OK" || !payload) {
     const message = payload
       ? Buffer.from(payload, "base64").toString("utf8")
-      : "Windows 屏幕捕获失败"
+      : t("capture.winFailed")
     pending.reject(new Error(message))
     return
   }
   const image = nativeImage.createFromBuffer(Buffer.from(payload, "base64"))
   if (image.isEmpty()) {
-    pending.reject(new Error("Windows 屏幕捕获返回空图像"))
+    pending.reject(new Error(t("capture.winEmpty")))
     return
   }
   pending.resolve(image)
@@ -533,7 +535,7 @@ function rejectAllHelperCaptures(error: Error): void {
 }
 
 function stopWindowsCaptureHelper(): void {
-  const error = new Error("Windows capture helper stopped")
+  const error = new Error(t("capture.stopped"))
   rejectAllHelperCaptures(error)
   captureHelperReady = false
   captureHelperStart = null

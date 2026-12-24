@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { parseMath, translateScreenshot, translateText, VisionCallOpts } from "../api"
+import { ApiFailure, parseMath, translateScreenshot, translateText, VisionCallOpts } from "../api"
 import { BUILTIN_SOURCE_LANGUAGES, BUILTIN_TARGET_LANGUAGES } from "../languages"
 import { GoModel } from "../models"
 import type { Group, Outcome, Sample } from "../../shared/library"
@@ -37,9 +37,9 @@ export function mathAccurate(markdown: string, latex: string) {
 }
 
 export function failure(error: unknown): Outcome {
-  const message = error instanceof Error ? error.message : ""
-  if (/超时/.test(message)) return "timeout"
-  return /未返回有效译文|输出上限|无效的 JSON/.test(message) ? "invalid" : "error"
+  if (!(error instanceof ApiFailure)) return "error"
+  if (error.code === "api.timeout") return "timeout"
+  return ["api.empty", "api.incomplete", "api.length", "api.json"].includes(error.code) ? "invalid" : "error"
 }
 
 export async function benchmark(model: GoModel, group: Group, kind: Fixture, apiKey: string, signal: AbortSignal, options?: VisionCallOpts) {
@@ -66,9 +66,10 @@ export async function benchmark(model: GoModel, group: Group, kind: Fixture, api
       result = accurate(kind, answer.recognized, answer.translated) ? "ok" : "invalid"
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : ""
-    status = Number(/^API error \((\d+)\)/.exec(message)?.[1] ?? 0)
-    network = message.startsWith("API 请求失败")
+    if (err instanceof ApiFailure) {
+      status = err.status
+      network = err.code === "api.network"
+    }
     result = timeout.aborted ? "timeout" : failure(err)
   }
   const sample: Sample = { id: model.id, group, fixture: kind, result, at: Date.now(), ms: Math.round(performance.now() - start) }

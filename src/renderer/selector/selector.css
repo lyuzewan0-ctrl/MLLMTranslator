@@ -14,12 +14,12 @@ body:has(#sel:not([hidden])) #mask { background: transparent; }
   border: 1px solid var(--edge); box-shadow: 0 3px 12px rgb(0 0 0 / 18%);
 }
 #hint {
-  top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
-  padding: 9px 14px; border-radius: 8px; white-space: nowrap;
+  width: max-content; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  padding: 9px 14px; border-radius: 8px; white-space: nowrap; max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center;
 }
 #provider { font-size:13px; max-width:35vw; overflow:hidden; text-overflow:ellipsis; }
 #hint .icon { color: var(--accent); width: 18px; height: 18px; }
-#hint span { margin-left: 3px; padding-left: 12px; border-left: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+#hint > span:last-child { margin-left: 3px; padding-left: 12px; border-left: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 kbd { font: inherit; padding: 1px 4px; border: 1px solid var(--edge); border-radius: 3px; }
 #size { padding: 2px 7px; border-radius: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
 @media (forced-colors: active) {

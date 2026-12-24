@@ -1,3 +1,5 @@
+import { t, languageName, names, list, onLocale, message } from "../localize.js"
+import { ask } from "./confirm.js"
 import { initLibrary } from "./management.js"
 
 const bridge = window.bridge
@@ -37,6 +39,20 @@ function draft():Partial<RendererSettings> {
   }
 }
 
+function updateServiceLabels() {
+  const id = active()
+  const custom = id === "custom"
+  const info = saved.providers?.[id]
+  const prefs = saved.profiles?.[id]
+  apiKey.placeholder = prefs?.hasKey || id === "go" && saved.goApiKey ? t("service.savedKey") :
+    custom || info?.local ? t("service.optional") : t("service.paste", { name:info?.name || t("service.name") })
+  $("destination").textContent = t(id === saved.service ? "service.destination" : "service.future", { name:info?.name || id })
+  $("billing").textContent = info?.billing || ""
+  $("recommendation").textContent = info?.local ? t("service.prefer") : t("service.manage")
+  $("progress").textContent = id === saved.service ? "" : t("service.saveFirst")
+  if (!model.value && model.options.length) model.options[0].text = t("service.discover")
+}
+
 function showService() {
   const id = active()
   const custom = id === "custom"
@@ -48,10 +64,8 @@ function showService() {
   probe.disabled = false
   apiKey.disabled = clearKey.checked = false
   apiKey.value = ""
-  apiKey.placeholder = prefs?.hasKey || id === "go" && saved.goApiKey ? "已保存 · 留空保留原密钥" :
-    custom || info?.local ? "无需鉴权时可留空" : "粘贴 "+(info?.name || "服务")+" 密钥"
   selected = prefs?.model || (id === "go" ? saved.model : info?.defaultModel || "")
-  model.replaceChildren(new Option(selected || "保存后自动发现",selected))
+  model.replaceChildren(new Option(selected || t("service.discover"),selected))
   zdr.checked = !!prefs?.zdr
   denyTraining.checked = !!prefs?.denyTraining
   only.value = prefs?.only || ""
@@ -63,10 +77,7 @@ function showService() {
   $("goLink").hidden = !info?.link
   $("goConfig").hidden = custom
   $("customConfig").hidden = !custom
-  $("destination").textContent = (id === saved.service ? "截图和文本发送至 " : "保存后，截图和文本将发送至 ")+(info?.name || id)
-  $("billing").textContent = info?.billing || ""
-  $("recommendation").textContent = info?.local ? "优先使用视觉模型" : "可在模型管理中搜索和切换"
-  $("progress").textContent = id === saved.service ? "" : "切换服务后请保存"
+  updateServiceLabels()
   $<HTMLButtonElement>("manage").disabled = id !== saved.service
 }
 service.addEventListener("change", () => { showService(); void management.refresh() })
@@ -81,7 +92,7 @@ $("services").addEventListener("input", () => {
 probe.addEventListener("click",async()=>{
   const version = ++probeVersion
   probe.disabled = true
-  $("progress").textContent = "正在连接…"
+  $("progress").textContent = t("service.testing")
   try {
     const reply = await bridge.settings.connect(draft())
     if (version === probeVersion) $("progress").textContent = connected = reply
@@ -104,9 +115,9 @@ const shortcutActions = Object.keys(shortcutInputs) as (keyof ShortcutConfig)[]
 let savedShortcuts: ShortcutConfig
 let checkVersion = 0
 let checkTimer: number | undefined
-const shortcutLabels = {
-  available: "可用", disabled: "未设置", duplicate: "重复", invalid: "格式无效", unavailable: "不可用",
-}
+const shortcutLabels = () => ({
+  available: t("state.ready"), disabled: t("keys.unset"), duplicate: t("keys.duplicate"), invalid: t("keys.invalid"), unavailable: t("keys.unavailable"),
+})
 
 function shortcutDraft(): ShortcutConfig {
   const draft = {} as ShortcutConfig
@@ -141,7 +152,7 @@ function scheduleCheck(edited?: HTMLInputElement) {
   // Keep other rows in place while the user types, including their suggestions.
   if (edited) {
     const state = $(edited.id + "State")
-    state.textContent = "检测中…"
+    state.textContent = t("keys.checking")
     state.dataset.status = ""
     $(edited.id + "Suggestion").hidden = true
     edited.removeAttribute("aria-invalid")
@@ -155,20 +166,20 @@ function scheduleCheck(edited?: HTMLInputElement) {
         const { status, suggestion } = report[action]
         const state = $(input.id + "State")
         state.dataset.status = status
-        state.textContent = shortcutLabels[status]
+        state.textContent = shortcutLabels()[status]
         input.setAttribute("aria-invalid", String(status !== "available" && status !== "disabled"))
         const button = $<HTMLButtonElement>(input.id + "Suggestion")
         button.hidden = !suggestion
         if (suggestion) {
           button.value = suggestion
-          button.textContent = "改用 " + suggestion
+          button.textContent = t("keys.suggestion", { key:suggestion })
         }
       }
     } catch (error) {
       if (version !== checkVersion) return
       for (const input of Object.values(shortcutInputs)) {
         const state = $(input.id + "State")
-        state.textContent = "检测失败"
+        state.textContent = t("keys.failed")
         state.dataset.status = ""
         input.removeAttribute("aria-invalid")
         $(input.id + "Suggestion").hidden = true
@@ -212,15 +223,12 @@ function fillSelect(sel: HTMLSelectElement, langs: LanguageDef[], currentId: str
   for (const l of langs) {
     const o = document.createElement("option")
     o.value = l.id
-    o.textContent = l.name
+    o.textContent = languageName(l)
     if (l.id === currentId) o.selected = true
     sel.appendChild(o)
   }
 }
 
-function message(error:unknown) {
-  return (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method .*?: Error: /,"")
-}
 function showError(error: unknown) {
   statusEl.classList.add("error")
   statusEl.textContent = message(error)
@@ -232,16 +240,16 @@ const management = initLibrary(() => showPage("management"), showError, info => 
   const current = editedModel ? selected : info.current
   const shortList = choices.filter(r=>r.id === current || r.priority || r.favorite || choices.length<=30)
   model.replaceChildren(...shortList.map(r=>new Option(r.name,r.id)))
-  if (!model.options.length) model.add(new Option(selected || "等待发现视觉模型",selected))
+  if (!model.options.length) model.add(new Option(selected || t("service.wait"),selected))
   model.value = current || selected
   if (model.selectedIndex<0) model.selectedIndex=0
   model.title = model.value
   const best = choices.find(r=>r.id === info.recommended)
   $("recommendation").title = best?.name || ""
-  $("recommendation").textContent = best ? "推荐 "+best.name : "管理中可搜索、收藏或测速"
+  $("recommendation").textContent = best ? t("service.recommend", { name:best.name }) : t("service.manageHint")
   $("progress").textContent = connected || info.status
 }, async id => {
-  if (saved.service !== active()) throw Error("请先保存服务选择")
+  if (saved.service !== active()) throw Error(t("service.save"))
   saved = await bridge.settings.set({service:active(),draft:{model:id}})
   if (active() === "custom") { customModel.value = id; capability.value = saved.customService.capabilities?.vision === false ? "text" : "vision" }
   selected = id
@@ -259,9 +267,40 @@ function fillService(s:RendererSettings) {
   showService()
 }
 
+const uiLanguage = $<HTMLSelectElement>("uiLanguage")
+function fillLanguage(value: string) {
+  uiLanguage.replaceChildren(new Option(t("prefs.system"), "system"),
+    ...Object.entries(names).map(([id,name]) => new Option(name,id)))
+  uiLanguage.value = value
+}
+
+// Saving a display preference must never submit or discard unrelated drafts.
+uiLanguage.onchange = async () => {
+  uiLanguage.disabled = true
+  try {
+    saved = await bridge.language.set(uiLanguage.value)
+    fillLanguage(saved.uiLanguage)
+    updateServiceLabels()
+    await management.refresh()
+    scheduleCheck()
+  } catch (error) {
+    fillLanguage(saved.uiLanguage)
+    showError(error)
+  } finally { uiLanguage.disabled = false }
+}
+
+onLocale(() => {
+  if (!saved) return
+  fillSelect(curSource, saved.sourceLanguages, curSource.value)
+  fillSelect(curTarget, saved.targetLanguages, curTarget.value)
+  connected = ""
+  statusEl.textContent = ""
+})
+
 async function load() {
   const s = await bridge.settings.get()
   fillService(s)
+  fillLanguage(s.uiLanguage || "system")
   autoStartSection.hidden = !s.autoStartSupported
   autoStart.checked = s.autoStart
   savedShortcuts = s.shortcuts
@@ -295,7 +334,7 @@ async function save() {
     if (problem) {
       showPage("shortcuts")
       shortcutInputs[problem].focus()
-      showError("快捷键不可用，请修改或留空后再保存。")
+      showError(t("keys.conflict"))
       return
     }
   }
@@ -305,19 +344,19 @@ async function save() {
   await management.refresh()
   scheduleCheck()
   if (result.failedShortcuts.length) {
-    showError("设置已保存，未生效的快捷键有 " + result.failedShortcuts.join("、"))
+    showError(t("keys.failedSave", { list:list(result.failedShortcuts) }))
     return
   }
   statusEl.classList.remove("error")
-  statusEl.textContent = "设置已保存"
+  statusEl.textContent = t("prefs.saved")
 }
 
 async function reset() {
-  if (!confirm("将清除全部平台密钥并恢复默认设置，是否继续？")) return
+  if (!await ask(t("prefs.confirm"))) return
   await bridge.settings.reset()
   await load()
   statusEl.classList.remove("error")
-  statusEl.textContent = "已恢复默认"
+  statusEl.textContent = t("prefs.restored")
 }
 
 $("save").addEventListener("click", () => void save().catch(showError))

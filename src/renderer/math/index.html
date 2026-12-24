@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -13,27 +13,27 @@
   </head>
   <body>
     <header id="header">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5H6l7 7-7 7h12"/></svg><span id="title">数学解析结果</span>
-      <button id="close" title="关闭 (Esc)" aria-label="关闭"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5H6l7 7-7 7h12"/></svg><span id="title" data-i18n-text="math.title"></span>
+      <button id="close" data-i18n-title="common.escape" data-i18n-aria-label="common.close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </header>
-    <div id="loading" role="status">正在解析数学内容…</div>
+    <div id="loading" role="status" data-i18n-text="math.loading"></div>
     <div id="content" hidden>
       <div id="toolbar">
-        <div id="tabs" role="group" aria-label="输出格式">
+        <div id="tabs" role="group" data-i18n-aria-label="math.output">
           <button class="tab" aria-pressed="true" data-format="md">Markdown</button>
           <button class="tab" aria-pressed="false" data-format="tex">LaTeX</button>
         </div>
         <div id="actions">
-          <button class="act" id="copyBtn">复制</button>
-          <button class="act" id="saveBtn">保存</button>
+          <button class="act" id="copyBtn" data-i18n-text="common.copy"></button>
+          <button class="act" id="saveBtn" data-i18n-text="common.save"></button>
         </div>
       </div>
       <div id="error" role="alert" hidden></div>
       <div id="comparison">
-        <section><h2>原始截图</h2><div class="pane"><img id="original" alt="本次数学 OCR 的截图" hidden /></div></section>
-        <section><h2>公式预览</h2><div class="pane" id="preview"></div></section>
+        <section><h2 data-i18n-text="math.original"></h2><div class="pane"><img id="original" data-i18n-alt="math.alt" hidden /></div></section>
+        <section><h2 data-i18n-text="math.preview"></h2><div class="pane" id="preview"></div></section>
       </div>
-      <h2 id="sourceLabel">源码</h2>
+      <h2 id="sourceLabel" data-i18n-text="math.source"></h2>
       <pre id="code" aria-labelledby="sourceLabel"></pre>
     </div>
     <script src="katex/katex.min.js"></script>

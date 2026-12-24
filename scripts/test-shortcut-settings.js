@@ -34,7 +34,7 @@ ipcMain.handle("settings:set", (_, patch) => Object.assign(settings, patch, { fa
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 860, height: 650, show: false, webPreferences: {
     preload: path.join(__dirname, "../dist/preload/preload.js"),
-    contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false,
+    contextIsolation: true, nodeIntegration: false, sandbox: true, additionalArguments:["--ui-locale=zh-CN"], backgroundThrottling: false,
   } })
   win.removeMenu()
   await win.loadFile(path.join(__dirname, "../dist/renderer/settings/index.html"))

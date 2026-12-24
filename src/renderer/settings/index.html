@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
@@ -8,143 +8,153 @@
   </head>
   <body>
     <aside>
-      <div class="brand"><span class="app-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M9 3v3m4 0c-1 5-4.5 9-9 11m2-8c1.4 3 3.4 5.3 6 7m1.5 5 4.2-11 4.3 11m-6.9-3h5.2"/></svg></span>截图翻译</div>
-      <nav aria-label="设置分类">
-        <button aria-controls="general" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M9 3v3m4 0c-1 5-4.5 9-9 11m2-8c1.4 3 3.4 5.3 6 7m1.5 5 4.2-11 4.3 11m-6.9-3h5.2"/></svg><span>翻译偏好</span></button>
-        <button aria-controls="services"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg><span>模型与服务</span></button>
-        <button aria-controls="management" id="manageNav"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16v-5m6 5V4m6 12V8"/></svg><span>模型管理</span></button>
-        <button aria-controls="shortcuts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.5m3 0h.5m3 0h.5m3 0h.5M6 12h.5m3 0h.5m3 0h.5m3 0h.5M8 15h8"/></svg><span>快捷键</span></button>
+      <div class="brand"><span class="app-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M9 3v3m4 0c-1 5-4.5 9-9 11m2-8c1.4 3 3.4 5.3 6 7m1.5 5 4.2-11 4.3 11m-6.9-3h5.2"/></svg></span><span data-i18n-text="app.name"></span></div>
+      <nav data-i18n-aria-label="nav.label">
+        <button aria-controls="general" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M9 3v3m4 0c-1 5-4.5 9-9 11m2-8c1.4 3 3.4 5.3 6 7m1.5 5 4.2-11 4.3 11m-6.9-3h5.2"/></svg><span data-i18n-text="nav.general"></span></button>
+        <button aria-controls="services"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg><span data-i18n-text="nav.services"></span></button>
+        <button aria-controls="management" id="manageNav"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16v-5m6 5V4m6 12V8"/></svg><span data-i18n-text="nav.models"></span></button>
+        <button aria-controls="shortcuts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.5m3 0h.5m3 0h.5m3 0h.5M6 12h.5m3 0h.5m3 0h.5m3 0h.5M8 15h8"/></svg><span data-i18n-text="nav.keys"></span></button>
       </nav>
     <small id="version"></small></aside>
     <main>
       <div class="page" id="general">
-        <h1>翻译偏好</h1>
+        <h1 data-i18n-text="nav.general"></h1>
         <section>
-          <h2>默认语言</h2>
+          <h2 data-i18n-text="prefs.languages"></h2>
           <div class="group">
-            <div class="row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><label for="curSource">源语言</label><select id="curSource"></select></div>
-            <div class="row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M9 3v3m4 0c-1 5-4.5 9-9 11m2-8c1.4 3 3.4 5.3 6 7m1.5 5 4.2-11 4.3 11m-6.9-3h5.2"/></svg><label for="curTarget">目标语言</label><select id="curTarget"></select></div>
+            <div class="row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8m-4-3v3M3 8h18"/></svg><label for="uiLanguage" data-i18n-text="prefs.ui"></label><select id="uiLanguage"></select></div>
+            <div class="row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><label for="curSource" data-i18n-text="prefs.source"></label><select id="curSource"></select></div>
+            <div class="row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M9 3v3m4 0c-1 5-4.5 9-9 11m2-8c1.4 3 3.4 5.3 6 7m1.5 5 4.2-11 4.3 11m-6.9-3h5.2"/></svg><label for="curTarget" data-i18n-text="prefs.target"></label><select id="curTarget"></select></div>
           </div>
         </section>
         <section>
-          <h2>数学解析</h2>
+          <h2 data-i18n-text="prefs.math"></h2>
           <div class="group"><div class="row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5H6l7 7-7 7h12"/></svg>
-            <label for="mathFormat">默认输出格式<small>也可在结果窗口切换格式。</small></label>
+            <label for="mathFormat"><span data-i18n-text="prefs.format"></span><small data-i18n-text="prefs.formatHint"></small></label>
             <select id="mathFormat"><option value="md">Markdown</option><option value="tex">LaTeX</option></select>
           </div></div>
         </section>
         <section id="windowsAutoStartSection" hidden>
-          <h2>启动</h2>
+          <h2 data-i18n-text="prefs.startup"></h2>
           <div class="group"><div class="row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-4.6-6.4a8 8 0 1 0 9.2 0"/></svg>
-            <label for="launchAtLogin">登录时自动启动<small>登录 Windows 后在后台运行截图翻译。</small></label>
+            <label for="launchAtLogin"><span data-i18n-text="prefs.login"></span><small data-i18n-text="prefs.windows"></small></label>
             <input class="switch" type="checkbox" role="switch" id="launchAtLogin" />
           </div></div>
         </section>
         <section id="autoStartSection" hidden>
-          <h2>启动</h2>
+          <h2 data-i18n-text="prefs.startup"></h2>
           <div class="group"><div class="row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-4.6-6.4a8 8 0 1 0 9.2 0"/></svg>
-            <label for="autoStart">登录时自动启动<small>登录 Linux 后在后台运行截图翻译。</small></label>
+            <label for="autoStart"><span data-i18n-text="prefs.login"></span><small data-i18n-text="prefs.linux"></small></label>
             <input class="switch" type="checkbox" role="switch" id="autoStart" />
           </div></div>
         </section>
       </div>
       <div class="page" id="services" hidden>
-        <h1>模型与服务</h1>
+        <h1 data-i18n-text="nav.services"></h1>
         <section class="group service-card">
           <div class="row">
-            <label for="service">模型服务</label>
+            <label for="service" data-i18n-text="service.provider"></label>
             <select id="service">
-              <option value="openrouter">OpenRouter · 推荐</option>
+              <option value="openrouter" data-i18n-text="service.router"></option>
               <option value="go">OpenCode Go</option>
-              <option value="siliconflow">SiliconFlow 硅基流动 · 国内推荐</option>
+              <option value="siliconflow" data-i18n-text="service.silicon"></option>
               <option value="vercel">Vercel AI Gateway</option>
               <option value="zen">OpenCode Zen / Console</option>
-              <option value="custom">自定义 API</option>
-              <option value="ollama">Ollama · 本机</option>
-              <option value="lmstudio">LM Studio · 本机</option>
+              <option value="custom" data-i18n-text="service.custom"></option>
+              <option value="ollama" data-i18n-text="service.ollama"></option>
+              <option value="lmstudio" data-i18n-text="service.studio"></option>
             </select>
           </div>
           <div class="notice"><strong id="destination"></strong><small id="billing"></small></div>
           <div id="customConfig" hidden>
-            <div class="field"><label for="protocol">兼容协议</label><select id="protocol">
+            <div class="field"><label for="protocol" data-i18n-text="service.protocol"></label><select id="protocol">
               <option value="openai">OpenAI Chat Completions</option><option value="anthropic">Anthropic Messages</option>
             </select></div>
-            <div class="field"><label for="endpoint">服务地址</label><input type="text" id="endpoint" placeholder="https://api.example.com/v1" spellcheck="false" />
-            <small>支持完整端点或 /v1 基础地址。请仅向可信地址发送内容和密钥。</small></div>
-            <div class="field"><label for="customModel">模型 ID</label><input type="text" id="customModel" spellcheck="false" /></div>
+            <div class="field"><label for="endpoint" data-i18n-text="service.url"></label><input type="text" id="endpoint" placeholder="https://api.example.com/v1" spellcheck="false" />
+            <small data-i18n-text="service.urlHint"></small></div>
+            <div class="field"><label for="customModel" data-i18n-text="service.id"></label><input type="text" id="customModel" spellcheck="false" /></div>
           </div>
           <div class="field" id="keyField">
-            <div class="toolbar"><label for="apiKey">API Key</label><a id="goLink" href="#">获取密钥 ↗</a></div>
+            <div class="toolbar"><label for="apiKey">API Key</label><a id="goLink" href="#" data-i18n-text="service.getKey"></a></div>
             <input type="password" id="apiKey" autocomplete="off" />
-            <small id="keyHelp">密钥由本机系统加密。测试连接只查询目录或额度，不生成内容。</small>
+            <small id="keyHelp" data-i18n-text="service.keyHint"></small>
           </div>
-          <div class="row" id="goConfig"><label for="model">模型<small id="recommendation"></small></label><select id="model"></select></div>
-          <div class="row"><small id="progress" role="status"></small><button id="probe">测试连接</button><button id="manage">模型管理</button></div>
+          <div class="row" id="goConfig"><label for="model"><span data-i18n-text="service.model"></span><small id="recommendation"></small></label><select id="model"></select></div>
+          <div class="row"><small id="progress" role="status"></small><button id="probe" data-i18n-text="service.test"></button><button id="manage" data-i18n-text="nav.models"></button></div>
         </section>
         <details class="group" id="privacy">
-          <summary>高级设置</summary>
-          <div id="customCapabilities" class="row"><label for="capability">自定义模型输入</label><select id="capability"><option value="vision">图片和文本</option><option value="text">仅文本</option></select></div>
+          <summary data-i18n-text="common.advanced"></summary>
+          <div id="customCapabilities" class="row"><label for="capability" data-i18n-text="service.inputs"></label><select id="capability"><option value="vision" data-i18n-text="service.vision"></option><option value="text" data-i18n-text="service.text"></option></select></div>
           <div id="routing">
-            <div class="row"><label for="zdr">仅使用零数据保留的上游<small>受平台资格与模型支持限制，无可用路由时请求会失败。</small></label><input class="switch" id="zdr" type="checkbox"></div>
-            <div class="row" id="trainingRow"><label for="denyTraining">禁止上游收集数据</label><input class="switch" id="denyTraining" type="checkbox"></div>
-            <div class="row"><label for="route">上游路由偏好</label><select id="route"><option value="default">平台默认</option><option value="price">价格优先</option><option value="latency">延迟优先</option></select></div>
-            <div class="field"><label for="only">仅允许这些供应商（可选）</label><input type="text" id="only" placeholder="平台供应商标识，用英文逗号分隔"></div>
+            <div class="row"><label for="zdr"><span data-i18n-text="service.zdr"></span><small data-i18n-text="service.zdrHint"></small></label><input class="switch" id="zdr" type="checkbox"></div>
+            <div class="row" id="trainingRow"><label for="denyTraining" data-i18n-text="service.deny"></label><input class="switch" id="denyTraining" type="checkbox"></div>
+            <div class="row"><label for="route" data-i18n-text="service.route"></label><select id="route"><option value="default" data-i18n-text="service.default"></option><option value="price" data-i18n-text="service.price"></option><option value="latency" data-i18n-text="service.latency"></option></select></div>
+            <div class="field"><label for="only" data-i18n-text="service.allow"></label><input type="text" id="only" data-i18n-placeholder="service.ids"></div>
           </div>
-          <div class="row"><label for="clearKey">清除已保存的密钥<small>仅影响选中服务，保存后生效。</small></label><input type="checkbox" id="clearKey" class="switch"></div>
+          <div class="row"><label for="clearKey"><span data-i18n-text="service.clear"></span><small data-i18n-text="service.clearHint"></small></label><input type="checkbox" id="clearKey" class="switch"></div>
         </details>
       </div>
       <div class="page" id="management" hidden>
-        <div class="toolbar"><h1>模型管理</h1><button id="refreshList">刷新清单</button><button class="primary" id="runGroup">测速当前模型</button></div>
+        <div class="toolbar"><h1 data-i18n-text="nav.models"></h1><button id="refreshList" data-i18n-text="models.refresh"></button><button class="primary" id="runGroup" data-i18n-text="models.run"></button></div>
         <small id="managedProvider"></small>
         <div class="toolbar filters">
-          <input id="search" type="search" aria-label="搜索模型" placeholder="搜索名称或模型 ID">
-          <select id="price" aria-label="价格筛选"><option value="all">全部价格</option><option value="free">免费</option><option value="low">低价</option><option value="favorites">我的收藏</option></select>
-          <select id="sort" aria-label="排序"><option value="priority">优先顺序</option><option value="ms">速度</option><option value="rate">稳定性</option><option value="cost">价格</option><option value="value">性价比</option></select>
+          <input id="search" type="search" data-i18n-aria-label="models.search" data-i18n-placeholder="models.searchHint">
+          <select id="price" data-i18n-aria-label="models.filter"><option value="all" data-i18n-text="models.all"></option><option value="free" data-i18n-text="models.free"></option><option value="low" data-i18n-text="models.low"></option><option value="favorites" data-i18n-text="models.favorites"></option></select>
+          <select id="sort" data-i18n-aria-label="models.sort"><option value="priority" data-i18n-text="models.priority"></option><option value="ms" data-i18n-text="models.speed"></option><option value="rate" data-i18n-text="models.stability"></option><option value="cost" data-i18n-text="models.price"></option><option value="value" data-i18n-text="models.value"></option></select>
         </div>
         <div class="toolbar">
-          <select aria-label="使用场景" id="scene"><option value="screen">截图翻译</option><option value="text">文本翻译</option><option value="math">数学解析</option></select>
-          <select aria-label="推理模式" id="mode"><option value="quick">快速</option><option value="thinking">思考</option></select>
+          <select data-i18n-aria-label="models.task" id="scene"><option value="screen" data-i18n-text="task.screen"></option><option value="text" data-i18n-text="task.text"></option><option value="math" data-i18n-text="prefs.math"></option></select>
+          <select data-i18n-aria-label="models.mode" id="mode"><option value="quick" data-i18n-text="mode.quick"></option><option value="thinking" data-i18n-text="mode.thinking"></option></select>
           <span id="budget"></span>
         </div>
         <small id="task" role="status"></small>
         <details class="group" id="advanced">
-          <summary>高级设置</summary>
-          <div class="row"><label for="fastest">自动使用近期最快的稳定模型<small>仅在当前平台内选择，速度不代表翻译质量。手动切换后关闭。</small></label><input class="switch" type="checkbox" id="fastest"></div>
-          <small>不在后台发起推理。手动测速串行发送内置样本，按平台计入每日请求上限。</small>
+          <summary data-i18n-text="common.advanced"></summary>
+          <div class="row"><label for="fastest"><span data-i18n-text="models.auto"></span><small data-i18n-text="models.autoHint"></small></label><input class="switch" type="checkbox" id="fastest"></div>
+          <small data-i18n-text="models.testHint"></small>
           <form id="policy">
             <div id="numbers"></div>
-            <div class="toolbar"><button type="button" id="resetPolicy">恢复模型默认设置</button><button class="primary">应用策略</button></div>
+            <div class="toolbar"><button type="button" id="resetPolicy" data-i18n-text="models.reset"></button><button class="primary" data-i18n-text="models.apply"></button></div>
           </form>
         </details>
         <div class="group grid-wrap"><table>
-          <thead><tr><th>模型</th><th>中位耗时</th><th>成功率</th><th>状态</th><th>操作</th></tr></thead>
+          <thead><tr><th data-i18n-text="service.model"></th><th data-i18n-text="models.median"></th><th data-i18n-text="models.rate"></th><th data-i18n-text="models.status"></th><th data-i18n-text="models.actions"></th></tr></thead>
           <tbody id="models"></tbody>
         </table></div>
-        <button id="moreRows" hidden>显示更多</button>
+        <button id="moreRows" hidden data-i18n-text="models.more"></button>
         <small id="lastRefresh"></small>
         <dialog id="historyDialog" class="group">
-          <div class="toolbar"><h2 id="historyName"></h2><button id="closeHistory">关闭</button></div>
+          <div class="toolbar"><h2 id="historyName"></h2><button id="closeHistory" data-i18n-text="common.close"></button></div>
           <div id="samples"></div>
         </dialog>
       </div>
       <div class="page" id="shortcuts" hidden>
-        <h1>快捷键</h1>
+        <h1 data-i18n-text="nav.keys"></h1>
         <section>
-          <div class="binding-heading"><h2>全局快捷键</h2><button id="recheck">重新检测</button></div>
-          <p>输入组合键（如 Ctrl+Alt+S），留空可禁用。点击推荐组合可填入，保存后生效。</p>
+          <div class="binding-heading"><h2 data-i18n-text="keys.global"></h2><button id="recheck" data-i18n-text="keys.check"></button></div>
+          <p data-i18n-text="keys.help"></p>
           <div class="group bindings">
-            <div class="row"><label for="scScreenshot">截图翻译</label><input type="text" id="scScreenshot" spellcheck="false" /></div>
-            <div class="row"><label for="scSelection">划词翻译（Windows）</label><input type="text" id="scSelection" spellcheck="false" /></div>
-            <div class="row"><label for="scMath">数学解析</label><input type="text" id="scMath" spellcheck="false" /></div>
-            <div class="row"><label for="scQuick">切换快速 / 思考模式</label><input type="text" id="scQuick" spellcheck="false" /></div>
-            <div class="row"><label for="scModel">切换模型</label><input type="text" id="scModel" spellcheck="false" /></div>
-            <div class="row"><label for="scSource">切换源语言</label><input type="text" id="scSource" spellcheck="false" /></div>
-            <div class="row"><label for="scTarget">切换目标语言</label><input type="text" id="scTarget" spellcheck="false" /></div>
+            <div class="row"><label for="scScreenshot" data-i18n-text="task.screen"></label><input type="text" id="scScreenshot" spellcheck="false" /></div>
+            <div class="row"><label for="scSelection" data-i18n-text="keys.selection"></label><input type="text" id="scSelection" spellcheck="false" /></div>
+            <div class="row"><label for="scMath" data-i18n-text="prefs.math"></label><input type="text" id="scMath" spellcheck="false" /></div>
+            <div class="row"><label for="scQuick" data-i18n-text="keys.mode"></label><input type="text" id="scQuick" spellcheck="false" /></div>
+            <div class="row"><label for="scModel" data-i18n-text="keys.model"></label><input type="text" id="scModel" spellcheck="false" /></div>
+            <div class="row"><label for="scSource" data-i18n-text="keys.source"></label><input type="text" id="scSource" spellcheck="false" /></div>
+            <div class="row"><label for="scTarget" data-i18n-text="keys.target"></label><input type="text" id="scTarget" spellcheck="false" /></div>
           </div>
         </section>
       </div>
     </main>
-    <footer><span id="status" role="status"></span><button id="reset">恢复默认</button><button class="primary" id="save">保存设置</button></footer>
+    <dialog id="confirmation" class="group" aria-labelledby="question">
+      <form method="dialog">
+        <p id="question"></p>
+        <div class="toolbar">
+          <button autofocus value="cancel" data-i18n-text="selector.cancel"></button>
+          <button class="primary" value="continue" data-i18n-text="common.continue"></button>
+        </div>
+      </form>
+    </dialog>
+    <footer><span id="status" role="status"></span><button id="reset" data-i18n-text="prefs.reset"></button><button class="primary" id="save" data-i18n-text="prefs.save"></button></footer>
     <script type="module" src="settings.js"></script>
   </body>
 </html>

@@ -1,3 +1,4 @@
+import { t } from "../../i18n/index.mjs"
 import type { Metadata, Service } from "../../shared/library"
 import { apiError } from "../api"
 import { customEndpoint, profile, providers } from "../services"
@@ -45,7 +46,7 @@ export function parseModels(service: Service, body:unknown, key = ""): Entry[] {
   }
   const raw = body as {data?:unknown; models?:unknown}
   const items = providers[service].local ? raw?.models : raw?.data
-  if (!Array.isArray(items) || items.length > 4096) throw Error("模型清单格式异常")
+  if (!Array.isArray(items) || items.length > 4096) throw Error(t("catalog.format"))
   const rows = new Map<string,Entry>()
   for (const m of items) {
     const id = service === "ollama" ? m?.name : service === "lmstudio" ? m?.key : m?.id
@@ -94,12 +95,12 @@ async function read(url:string, signal:AbortSignal, key="", anthropic=false, bod
   if (body) headers["Content-Type"] = "application/json"
   const response = await fetch(url,{ signal, redirect:"error", headers, method:body ? "POST" : "GET",body })
   if (!response.ok) throw apiError(response.status)
-  if (!response.body) throw Error("清单为空")
+  if (!response.body) throw Error(t("catalog.empty"))
   const chunks:Uint8Array[] = []
   let size = 0
   for await (const chunk of response.body) {
     size += chunk.length
-    if (size > 8_000_000) throw Error("清单过大")
+    if (size > 8_000_000) throw Error(t("catalog.large"))
     chunks.push(chunk)
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"))
@@ -112,7 +113,7 @@ export async function discover(s:Settings, cancel:AbortSignal) {
   let url = providers[id].catalog
   if (id === "custom") {
     const endpoint = new URL(customEndpoint(s.customService))
-    if (!/\/(messages|chat\/completions)\/?$/.test(endpoint.pathname)) throw Error("无标准清单地址")
+    if (!/\/(messages|chat\/completions)\/?$/.test(endpoint.pathname)) throw Error(t("catalog.endpoint"))
     endpoint.pathname = endpoint.pathname.replace(/\/(messages|chat\/completions)\/?$/,"/models")
     url = endpoint.href
   }
@@ -136,7 +137,7 @@ export async function discover(s:Settings, cancel:AbortSignal) {
     else entries.unshift(...initial(id,s))
     for (const e of entries) e.protocol = s.customService.protocol
   }
-  if (!entries.length) throw Error("未发现适用模型")
+  if (!entries.length) throw Error(t("catalog.none"))
   return entries
 }
 
@@ -148,14 +149,14 @@ export async function connection(s:Settings, cancel:AbortSignal) {
   if (!p.quota) {
     if (service === "custom" || p.local) await discover(s,signal)
     else await read(p.catalog,signal)
-    return p.local || service === "custom" ? "模型目录可访问" : "公共目录可访问，密钥需实际调用验证"
+    return p.local || service === "custom" ? t("catalog.reachable") : t("catalog.public")
   }
   const body = await read(p.quota,signal,key)
-  const amount = (v:unknown) => Number.isFinite(numeric(v)) ? numeric(v).toFixed(2) : "未知"
-  if (service === "go") return "已用（5 小时 / 周 / 月） " +
-    ["rolling","weekly","monthly"].map(k=>amount(body.usage?.[k]?.percent)+"%").join(" / ")
+  const amount = (v:unknown) => Number.isFinite(numeric(v)) ? numeric(v).toFixed(2) : t("quota.unknown")
+  if (service === "go") return t("quota.go", { amount:
+    ["rolling","weekly","monthly"].map(k=>amount(body.usage?.[k]?.percent)+"%").join(" / ") })
   if (service === "openrouter") return body.data?.limit_remaining == null
-    ? "密钥可用，未提供独立限额" : "密钥限额剩余 $"+amount(body.data.limit_remaining)
-  if (service === "vercel") return "团队余额 $"+amount(body.balance)
-  return "账户余额 ¥"+amount(body.data?.totalBalance ?? body.data?.balance)
+    ? t("quota.noLimit") : t("quota.remaining", { amount:amount(body.data.limit_remaining) })
+  if (service === "vercel") return t("quota.team", { amount:amount(body.balance) })
+  return t("quota.account", { amount:amount(body.data?.totalBalance ?? body.data?.balance) })
 }

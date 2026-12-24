@@ -1,3 +1,4 @@
+require("../dist/i18n/index.mjs").setLocale("zh-CN")
 // Run after npm run build: node --test scripts/test-text-translation.js
 const assert = require("node:assert/strict")
 const { test } = require("node:test")

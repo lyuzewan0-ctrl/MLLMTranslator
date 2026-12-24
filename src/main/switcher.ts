@@ -1,3 +1,4 @@
+import { t, locale } from "../i18n/index.mjs"
 import { BrowserWindow, globalShortcut, ipcMain, powerMonitor, screen } from "electron"
 import path from "node:path"
 import type { Choice, LibraryView, SwitchView } from "../shared/library"
@@ -64,10 +65,10 @@ export class Switcher {
 
   private prepare() {
     const win = new BrowserWindow({
-      title:"模型切换", frame:false, show:false, focusable:false, skipTaskbar:true,
+      title:t("picker.title"), frame:false, show:false, focusable:false, skipTaskbar:true,
       transparent:true, hasShadow:false, resizable:false, alwaysOnTop:true,
       backgroundColor:"#00000000", width:372, height:374,
-      webPreferences:{ preload:path.join(__dirname,"../preload/preload.js"), sandbox:true, contextIsolation:true },
+      webPreferences:{ preload:path.join(__dirname,"../preload/preload.js"), sandbox:true, additionalArguments:["--ui-locale=" + locale()], contextIsolation:true },
     })
     this.win = win
     win.setAlwaysOnTop(true,"pop-up-menu")
@@ -100,7 +101,7 @@ export class Switcher {
     this.all = all
     this.session = { rows, current, session:++this.serial, expanded:false, more:first<all.length,
       index:advance(rows.findIndex(r => r.id === current.id),1,first),
-      hint:this.release ? `松开 ${names[held]} 确认` : "停顿确认", group:view.group }
+      hint:this.release ? t("picker.release", { key:names[held] }) : t("picker.pause"), group:view.group }
     const keys = this.keys
     if (keys && this.release && !keys.down(this.release)) return this.confirm()
     // Only claim navigation chords for this session. Never unregister an

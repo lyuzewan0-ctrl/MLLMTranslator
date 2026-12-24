@@ -18,6 +18,7 @@ type ShortcutConfig = import("../shared/shortcuts").ShortcutConfig
 type ShortcutReport = import("../shared/shortcuts").ShortcutReport
 
 interface RendererSettings {
+  uiLanguage: import("../i18n/index.mjs").Preference
   service: import("../shared/library").Service
   draft?: Partial<import("../shared/library").Profile>
   clearKey?: boolean
@@ -71,6 +72,11 @@ interface MathResultData {
 }
 
 interface BridgeApi {
+  language: {
+    current: string
+    onChanged(cb: (tag: string, provider?: string) => void): void
+    set(value: string): Promise<RendererSettings>
+  }
   library: {
     action(action: import("../shared/library").Action): Promise<import("../shared/library").LibraryView>
     onChanged(cb: () => void): void

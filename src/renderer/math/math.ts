@@ -1,3 +1,4 @@
+import { t, onLocale, message } from "../localize.js"
 export {}
 
 const bridge = window.bridge
@@ -60,8 +61,17 @@ function setFormat(fmt: "md" | "tex") {
   render()
 }
 
+let provider = ""
+function updateTitle() {
+  if (provider) document.getElementById("title")!.textContent = t("prefs.math")+" · "+provider
+}
+onLocale(name => {
+  if (name) provider = name
+  updateTitle()
+})
 bridge.math.onResult((r) => {
-  if (r.provider) document.getElementById("title")!.textContent = "数学解析 · "+r.provider
+  provider = r.provider || ""
+  updateTitle()
   original.hidden = !r.imageBase64
   if (r.imageBase64) original.src = "data:image/png;base64," + r.imageBase64
   else original.removeAttribute("src")
@@ -106,8 +116,8 @@ document.addEventListener("keydown", (e) => {
 copyBtn.addEventListener("click", () => {
   const text = currentText()
   if (text) bridge.math.copy(text)
-  copyBtn.textContent = "已复制"
-  setTimeout(() => (copyBtn.textContent = "复制"), 900)
+  copyBtn.textContent = t("common.copied")
+  setTimeout(() => (copyBtn.textContent = t("common.copy")), 900)
 })
 
 saveBtn.addEventListener("click", async () => {
@@ -115,10 +125,10 @@ saveBtn.addEventListener("click", async () => {
   if (!text) return
   try {
     if (!await bridge.math.save(text, currentFormat)) return
-    saveBtn.textContent = "已保存"
-    setTimeout(() => (saveBtn.textContent = "保存"), 900)
+    saveBtn.textContent = t("common.saved")
+    setTimeout(() => (saveBtn.textContent = t("common.save")), 900)
   } catch (e: unknown) {
     errorEl.hidden = false
-    errorEl.textContent = e instanceof Error ? e.message : String(e)
+    errorEl.textContent = message(e)
   }
 })

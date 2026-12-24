@@ -19,4 +19,4 @@ button span:nth-child(3) { color: var(--accent); }
 button span:last-child { width: 53px; text-align: right; font-variant-numeric: tabular-nums; }
 footer { height: 47px; border-top: 1px solid var(--line); margin-top: 5px; }
 footer button { font-size: 13px; color: var(--accent); padding-inline: 4px; }
-#hint { margin-left: auto; }
+#hint { margin-left: auto; white-space: normal; line-height: 1.25; text-align: right; }

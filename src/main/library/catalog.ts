@@ -1,3 +1,4 @@
+import { t } from "../../i18n/index.mjs"
 import { providers } from "../services"
 import { GoModel, MODELS, QuickSetting } from "../models"
 
@@ -48,7 +49,7 @@ export function restoreEntries(data: unknown, seed = builtins()) {
 
 export function parseCatalog(body: unknown, zen = false): GoModel[] {
   const data = (body as {data?: unknown})?.data
-  if (!Array.isArray(data) || !data.length || data.length > 512) throw Error("清单格式异常")
+  if (!Array.isArray(data) || !data.length || data.length > 512) throw Error(t("catalog.invalid"))
   const result = new Map<string, GoModel>()
   for (const item of data) {
     const id = item?.id
@@ -69,7 +70,7 @@ export function parseCatalog(body: unknown, zen = false): GoModel[] {
       if (effort.includes("none")) quick = "none"
       else if (effort.includes("low")) quick = "low"
     }
-    if (result.has(id)) throw Error("清单中有重复模型")
+    if (result.has(id)) throw Error(t("catalog.duplicate"))
     const cost = item.cost?.text
     result.set(id, { id, name:label(item.name,id), quick, protocol,
       ...(!item.modalities.input.includes("image/png") && { vision:false }),
@@ -82,7 +83,7 @@ export function reconcile(entries: Entry[], incoming: GoModel[], now: number): E
   const known = entries.filter(e => e.verified && !e.offline)
   const ids = new Set(incoming.map(m => m.id))
   if (incoming.length > 128 || known.filter(e => ids.has(e.id)).length < Math.max(1, known.length / 2)) {
-    throw Error("清单变化异常")
+    throw Error(t("catalog.changed"))
   }
   const previous = new Map(entries.map(e => [e.id, e]))
   const next: Entry[] = incoming.map(model => {
@@ -97,19 +98,19 @@ export function reconcile(entries: Entry[], incoming: GoModel[], now: number): E
     const missing = e.missing ?? now
     next.push({ ...e, missing, offline: now - missing >= 6 * 3600_000 })
   }
-  if (!next.some(e => e.verified && !e.offline) || next.length > 160) throw Error("清单变化异常")
+  if (!next.some(e => e.verified && !e.offline) || next.length > 160) throw Error(t("catalog.changed"))
   const order = [...entries, ...incoming].map(e => e.id)
   return next.sort((a,b) => order.indexOf(a.id) - order.indexOf(b.id))
 }
 
 export async function downloadCatalog(signal: AbortSignal) {
   const res = await fetch(LIST_URL, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]), redirect: "error" })
-  if (!res.ok || !res.body) throw Error("清单暂不可用")
+  if (!res.ok || !res.body) throw Error(t("catalog.unavailable"))
   const chunks: Uint8Array[] = []
   let size = 0
   for await (const chunk of res.body) {
     size += chunk.length
-    if (size > 2_000_000) throw Error("清单过大")
+    if (size > 2_000_000) throw Error(t("catalog.large"))
     chunks.push(chunk)
   }
   return parseCatalog(JSON.parse(Buffer.concat(chunks).toString("utf8")))

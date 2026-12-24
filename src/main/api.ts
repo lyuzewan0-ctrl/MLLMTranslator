@@ -1,3 +1,4 @@
+import { t, type PlainKey } from "../i18n/index.mjs"
 import { randomUUID } from "node:crypto"
 import { LanguageDef, languagePromptName } from "./languages"
 import { QuickSetting, findModel, GO_ENDPOINTS, isBuiltinEndpoint } from "./models"
@@ -260,18 +261,18 @@ async function postJson(
       throw apiError(res.status)
     }
     if (!json) {
-      throw new Error("API 返回了无效的 JSON 响应")
+      throw new ApiFailure("api.json")
     }
     return json
   } catch (error: unknown) {
     if (isAbortError(error)) {
-      if (externalSignal?.aborted) throw new Error("API 请求已取消")
-      throw new Error("API 请求超时（60s），请检查网络或稍后重试")
+      if (externalSignal?.aborted) throw new ApiFailure("api.cancel")
+      throw new ApiFailure("api.timeout")
     }
-    if (error instanceof Error && error.message.startsWith("API ")) {
+    if (error instanceof ApiFailure) {
       throw error
     }
-    throw new Error("API 请求失败，请检查网络、服务地址和代理设置")
+    throw new ApiFailure("api.network")
   } finally {
     clearTimeout(timeout)
     externalSignal?.removeEventListener("abort", abortFromExternal)
@@ -309,16 +310,22 @@ function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError"
 }
 
+export class ApiFailure extends Error {
+  constructor(readonly code: PlainKey, readonly status = 0) {
+    super(status ? t("api.status", { status, detail:t(code) }) : t(code))
+  }
+}
+
 export function apiError(status:number) {
-  const detail = status === 401 ? "认证失败，请检查当前服务的密钥" :
-    status === 402 ? "余额或额度不足，请检查服务账单" :
-    status === 403 ? "访问被拒，请检查权限、地区、订阅或隐私限制" :
-    status === 404 || status === 410 ? "端点或模型不可用，请刷新清单并重新选择" :
-    status === 429 ? "达到请求或用量限制，请稍后重试" :
-    status === 413 ? "输入过大，请缩小截图或分段翻译" :
-    status === 400 || status === 422 ? "请检查模型的视觉、协议和思考参数支持，或刷新清单" :
-    "服务暂不可用，请稍后重试"
-  return new Error(`API error (${status}) · ${detail}`)
+  const detail = status === 401 ? "api.auth" :
+    status === 402 ? "api.billing" :
+    status === 403 ? "api.denied" :
+    status === 404 || status === 410 ? "api.unavailable" :
+    status === 429 ? "api.limit" :
+    status === 413 ? "api.large" :
+    status === 400 || status === 422 ? "api.support" :
+    "api.retry"
+  return new ApiFailure(detail, status)
 }
 
 /**
@@ -392,18 +399,18 @@ function stringField(
 
 function parseTranslation(reply: ModelReply, sourceText?: string): TranslationResult {
   if (reply.truncated) {
-    throw new Error("翻译达到模型输出上限，请分段翻译")
+    throw new ApiFailure("api.length")
   }
   const raw = reply.content.trim()
   const parsed = extractJsonObject(raw)
   const recognized = sourceText ?? parsed?.recognized
   const translated = parsed?.translated
   if (!parsed || typeof recognized !== "string" || typeof translated !== "string") {
-    throw new Error("API 未返回有效译文，回复格式不完整，请重试")
+    throw new ApiFailure("api.incomplete")
   }
   // A blank screenshot may legitimately yield two empty strings.
   if (Boolean(recognized.trim()) !== Boolean(translated.trim()) || (sourceText !== undefined && !translated.trim())) {
-    throw new Error("API 未返回有效译文，请重试")
+    throw new ApiFailure("api.empty")
   }
   return {
     detected_language: stringField(parsed, "detected_language", "unknown"),

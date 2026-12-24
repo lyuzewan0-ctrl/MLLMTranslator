@@ -1,3 +1,4 @@
+import { t, locale, languageName, resolveLocale, setLocale, list, seconds } from "../i18n/index.mjs"
 import {
   app,
   BrowserWindow,
@@ -21,6 +22,8 @@ import {
   getSettings,
   setSettings,
   resetSettings,
+  initializeLanguage,
+  setLanguage,
 } from "./store"
 import { accelerator, checkShortcuts, shortcutId } from "./shortcuts"
 import type { ShortcutConfig } from "../shared/shortcuts"
@@ -35,7 +38,7 @@ import {
   cycleLanguage,
   findLanguage,
 } from "./languages"
-import { translateScreenshot, translateText, parseMath } from "./api"
+import { ApiFailure, translateScreenshot, translateText, parseMath } from "./api"
 import { captureSelectedText } from "./selection"
 import { syncLinuxAutoStart } from "./autostart"
 import {
@@ -103,7 +106,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   // app.quit() does not prevent whenReady from resolving in a second process.
   void app.whenReady().then(startApplication).catch(() => {
-    dialog.showErrorBox("截图翻译启动失败","请检查系统密钥环是否已解锁、配置文件是否可读，然后重启应用。")
+    dialog.showErrorBox(t("app.failed"),t("app.check"))
     app.quit()
   })
   app.on("second-instance", () => {
@@ -198,10 +201,11 @@ async function applySettingsChange(
           errorMessage(rollbackError),
         )
       })
-      throw new Error(`设置 Linux 开机自启动失败：${errorMessage(error)}`)
+      throw new Error(t("prefs.startupError", { reason:errorMessage(error) }))
     }
   }
 
+  updateLanguage(result.uiLanguage)
   if (failedShortcuts.length || !isDeepStrictEqual(previous.shortcuts, result.shortcuts)) {
     registerShortcuts()
   }
@@ -276,58 +280,58 @@ function updateTrayMenu() {
   const favorites = view.rows.filter(r=>r.favorite && !r.priority && r.state==="ready")
   const preferred = view.rows.filter(row => row.priority).sort((a,b) => a.priority-b.priority)
   const menu = Menu.buildFromTemplate([
-    { label: `源语言: ${src.name}`, enabled: false },
-    { label: `目标语言: ${tgt.name}`, enabled: false },
+    { label: t("tray.source", { name:languageName(src) }), enabled: false },
+    { label: t("tray.target", { name:languageName(tgt) }), enabled: false },
     { type: "separator" },
     {
-      label: "截图翻译",
+      label: t("task.screen"),
       click: () => triggerScreenshot(),
     },
     {
-      label: "文本翻译（粘贴原文）",
+      label: t("tray.paste"),
       click: () => openTextTranslation(""),
     },
     {
-      label: "数学解析 (MD/TeX)",
+      label: t("tray.math"),
       click: () => triggerMathCapture(),
     },
     {
-      label: `模式: ${quickMode ? "快速 (F)" : "思考 (T)"} — 点击切换`,
+      label: t("tray.mode", { mode:quickMode ? t("mode.quick")+" (F)" : t("mode.thinking")+" (T)" }),
       click: () => toggleQuickMode(),
     },
     {
       label: label.slice(0,72),
       submenu: [
         ...[...preferred,...favorites].slice(0,30).map(r => ({
-          label: (r.pinned ? "★ " : "") + r.name.slice(0,80) + (r.ms ? "   " + (r.ms/1000).toFixed(2) + " 秒" : ""),
+          label: (r.pinned ? "★ " : "") + r.name.slice(0,80) + (r.ms ? "   " + seconds(r.ms) : ""),
           type: "checkbox" as const, checked: r.id === model, click: () => chooseModel(r.id),
         })),
         { type: "separator" },
-        { label: "模型管理…", click: () => openSettings(true) },
+        { label: t("tray.models"), click: () => openSettings(true) },
       ],
     },
     {
-      label: "切换源语言",
+      label: t("keys.source"),
       click: () => cycleSource(),
     },
     {
-      label: "切换目标语言",
+      label: t("keys.target"),
       click: () => cycleTarget(),
     },
     { type: "separator" },
     {
-      label: "设置...",
+      label: t("tray.settings"),
       click: () => openSettings(),
     },
     {
-      label: "退出",
+      label: t("tray.quit"),
       click: () => app.quit(),
     },
   ])
   tray.setImage(makeTrayIcon())
   tray.setContextMenu(menu)
   tray.setToolTip(
-    `截图翻译 · ${quickMode ? "快速" : "思考"} · ${label.slice(0,55)} · ${src.name} → ${tgt.name}`,
+    `${t("app.name")} · ${quickMode ? t("mode.quick") : t("mode.thinking")} · ${label.slice(0,55)} · ${languageName(src)} → ${languageName(tgt)}`,
   )
 }
 
@@ -360,8 +364,8 @@ function registerShortcuts() {
   tryReg(s.shortcuts.cycleTarget, cycleTarget)
   if (failures.length && !isDeepStrictEqual(failures, failedShortcuts)) {
     showNotification(
-      `${failures.length} 个快捷键未生效`,
-      `${failures.join("、")}。请在设置的“快捷键”页查看冲突和推荐组合。`,
+      t("keys.failedCount", { count:failures.length }),
+      t("keys.failedHint", { list:list(failures) }),
     )
   }
   failedShortcuts = failures
@@ -378,7 +382,7 @@ function triggerScreenshot() {
   console.log("[screenshot] Alt+S triggered, quickMode:", quickMode)
   if (needsConfiguration()) {
     console.log("[screenshot] no API key, opening settings")
-    showNotification("未配置 API Key", "请先在设置中配置当前模型服务。")
+    showNotification(t("notice.key"), t("notice.setup"))
     openSettings()
     return
   }
@@ -386,7 +390,7 @@ function triggerScreenshot() {
   startSelection("translate",destination(getSettings())).catch((error: unknown) => {
     const message = errorMessage(error)
     console.error("[screenshot] start selection failed", message)
-    showNotification("截图启动失败", message)
+    showNotification(t("notice.capture"), message)
   })
 }
 
@@ -395,7 +399,7 @@ function openTextTranslation(text: string, error?: string): void {
   const point = screen.getCursorScreenPoint()
   showOverlayLoading({ ...point, width: 1, height: 1 })
   showOverlayResult({
-    detected: "", recognized: text, translated: "", sourceLabel: "原文", targetLabel: "译文",
+    detected: "", recognized: text, translated: "", sourceLabel: t("result.original"), targetLabel: t("result.translated"),
     error, autoTranslate: Boolean(text.trim()),
   })
 }
@@ -425,14 +429,14 @@ function triggerMathCapture() {
   console.log("[math] Alt+M triggered, quickMode:", quickMode)
   if (needsConfiguration()) {
     console.log("[math] no API key, opening settings")
-    showNotification("未配置 API Key", "请先在设置中配置当前模型服务。")
+    showNotification(t("notice.key"), t("notice.setup"))
     openSettings()
     return
   }
   startSelection("math",destination(getSettings())).catch((error: unknown) => {
     const message = errorMessage(error)
     console.error("[math] start selection failed", message)
-    showNotification("数学截图启动失败", message)
+    showNotification(t("notice.math"), message)
   })
 }
 
@@ -441,8 +445,8 @@ function toggleQuickMode() {
   console.log("[mode] quickMode toggled to:", quickMode)
   refreshModels()
   showNotification(
-    quickMode ? "快速模式" : "思考模式",
-    quickMode ? "已切换至快速模式（部分模型仍需思考）。" : "已切换至思考模式。",
+    quickMode ? t("notice.quick") : t("notice.thinking"),
+    quickMode ? t("notice.toQuick") : t("notice.toThinking"),
     true,
   )
 }
@@ -453,7 +457,7 @@ function cycleSource() {
   const next = cycleLanguage(s.sourceLanguages, cur.id)
   setSettings({ currentSourceId: next.id })
   updateTrayMenu()
-  notifyLangChange("源语言", next.name)
+  notifyLangChange(t("prefs.source"), languageName(next))
 }
 
 function cycleModel() {
@@ -481,7 +485,7 @@ function chooseModel(token:string) {
   onProfileChange(previous,result)
   if (library.data.policy.fastest) library.action({type:"policy",policy:{fastest:false}})
   settingsWindow?.webContents.send("settings:changed")
-  if (service !== previous.service) showNotification("已切换模型服务",destination(result),true)
+  if (service !== previous.service) showNotification(t("notice.provider"),destination(result),true)
 }
 
 function cycleTarget() {
@@ -490,7 +494,7 @@ function cycleTarget() {
   const next = cycleLanguage(s.targetLanguages, cur.id)
   setSettings({ currentTargetId: next.id })
   updateTrayMenu()
-  notifyLangChange("目标语言", next.name)
+  notifyLangChange(t("prefs.target"), languageName(next))
 }
 
 function notifyLangChange(kind: string, name: string) {
@@ -537,13 +541,14 @@ function ensureOverlay(): BrowserWindow {
     minHeight: 360,
     skipTaskbar: IS_LINUX,
     show: false,
-    title: "翻译结果",
+    title: t("result.title"),
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#202226" : "#f6f7f9",
     webPreferences: {
       preload: path.join(__dirname, "..", "preload", "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      additionalArguments: ["--ui-locale=" + locale()],
     },
   })
   loadRenderer(overlayWindow, "overlay")
@@ -624,13 +629,14 @@ function ensureMathWindow(): BrowserWindow {
     minHeight: 240,
     skipTaskbar: IS_LINUX,
     show: false,
-    title: "数学解析结果",
+    title: t("math.title"),
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#202226" : "#f6f7f9",
     webPreferences: {
       preload: path.join(__dirname, "..", "preload", "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      additionalArguments: ["--ui-locale=" + locale()],
     },
   })
   loadRenderer(mathWindow, "math")
@@ -749,8 +755,8 @@ async function onCaptured(
       detected: res.detected_language,
       recognized: res.recognized,
       translated: res.translated,
-      sourceLabel: src.id === "auto" ? res.detected_language || "识别结果" : src.name,
-      targetLabel: tgt.name,
+      sourceLabel: src.id === "auto" ? res.detected_language || t("result.recognized") : languageName(src),
+      targetLabel: languageName(tgt),
     })
   } catch (error: unknown) {
     if (requestId !== translationRequestId) return
@@ -784,7 +790,7 @@ function openSettings(manage = false) {
     height: Math.min(740,area.height),
     minWidth: 480,
     minHeight: 380,
-    title: "截图翻译 · 设置",
+    title: t("prefs.title"),
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#202226" : "#f6f7f9",
     skipTaskbar: IS_LINUX,
     webPreferences: {
@@ -792,6 +798,7 @@ function openSettings(manage = false) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      additionalArguments: ["--ui-locale=" + locale()],
     },
   })
   settingsWindow.removeMenu()
@@ -808,7 +815,7 @@ function showCaptureError(
   mode: CaptureMode,
 ): void {
   if (!rect) {
-    showNotification("截图失败", error.message)
+    showNotification(t("notice.failed"), error.message)
     return
   }
   if (mode === "math") {
@@ -834,18 +841,18 @@ type Draft = Partial<ReturnType<typeof getSettings>> & { draft?:Partial<Profile>
 function draftSettings(input:Draft) {
   const s = getSettings()
   const service = input.service ?? s.service
-  if (!isService(service)) throw Error("未知平台")
+  if (!isService(service)) throw Error(t("service.unknown"))
   const before = profile(s,service)
   const p = input.draft ?? {}
   const apiKey = input.clearKey ? "" : p.apiKey?.trim() || before.apiKey
   const model = p.model ?? before.model
-  if (model && (!validId(model) || apiKey && model.includes(apiKey))) throw Error("模型 ID 无效")
+  if (model && (!validId(model) || apiKey && model.includes(apiKey))) throw Error(t("service.invalidId"))
   const next = {...s,service}
   for (const key of ["currentSourceId","currentTargetId","math","launchAtLogin","autoStart","shortcuts"] as const) {
     if (input[key] !== undefined) Object.assign(next,{[key]:input[key]})
   }
   if (service !== "custom" && model && model !== before.model &&
-      !available(library.state(service)).some(e=>e.id===model)) throw Error("模型已不可用，请重新选择")
+      !available(library.state(service)).some(e=>e.id===model)) throw Error(t("service.missing"))
   if (service === "go") {
     next.goApiKey = apiKey
     next.model = model
@@ -853,7 +860,7 @@ function draftSettings(input:Draft) {
   } else if (service === "custom") {
     const custom = input.customService ?? s.customService
     if (custom.endpoint !== s.customService?.endpoint && before.apiKey && !p.apiKey && !input.clearKey)
-      throw Error("地址已更改，请重新填写密钥或选择清除，避免将旧密钥发送到新地址")
+      throw Error(t("service.newUrl"))
     next.customService = {...custom,apiKey,model}
     customEndpoint(next.customService)
   } else {
@@ -862,7 +869,38 @@ function draftSettings(input:Draft) {
   return next
 }
 
+function systemLanguage() {
+  return app.getPreferredSystemLanguages()[0] || app.getSystemLocale() || app.getLocale()
+}
+
+function updateLanguage(value: unknown) {
+  const tag = resolveLocale(value, systemLanguage())
+  if (tag === locale()) return
+  setLocale(tag)
+  updateTrayMenu()
+  const provider = destination(getSettings())
+  for (const win of BrowserWindow.getAllWindows()) {
+    const send = () => win.webContents.send("language:changed", locale(), provider)
+    if (win.webContents.isLoading()) win.webContents.once("did-finish-load", send)
+    else send()
+  }
+  settingsWindow?.setTitle(t("prefs.title"))
+  overlayWindow?.setTitle(t("result.title"))
+  mathWindow?.setTitle(t("math.title"))
+}
+
 function setupIpc() {
+  ipcMain.handle("language:set", (event, uiLanguage: unknown) => {
+    assertWindowSender(event.sender, settingsWindow)
+    const task = settingsChangeQueue.then(() => {
+      const next = setLanguage(uiLanguage)
+      updateLanguage(next.uiLanguage)
+      return settingsForRenderer()
+    })
+    settingsChangeQueue = task.then(() => undefined, () => undefined)
+    return task
+  })
+
   initScreenshotModule((base64, rect, mode: CaptureMode) => {
     if (mode === "math") onMathCaptured(base64, rect)
     else onCaptured(base64, rect)
@@ -879,16 +917,16 @@ function setupIpc() {
   })
   ipcMain.handle("overlay:translate", async (event, input: unknown) => {
     assertWindowSender(event.sender, overlayWindow)
-    if (!input || typeof input !== "object") throw new Error("无效的翻译请求")
+    if (!input || typeof input !== "object") throw new Error(t("request.invalid"))
     const data = input as Record<string, unknown>
     if (data.sessionId !== overlaySessionId || !overlayWindow?.isVisible()) return null
-    if (typeof data.text !== "string" || !data.text.trim()) throw new Error("请先输入原文")
-    if (data.text.length > 50_000) throw new Error("原文过长，请分段翻译（最多 50,000 字符）")
+    if (typeof data.text !== "string" || !data.text.trim()) throw new Error(t("request.empty"))
+    if (data.text.length > 50_000) throw new Error(t("request.long"))
     const s = getSettings()
     const src = s.sourceLanguages.find((language) => language.id === data.sourceId)
     const tgt = s.targetLanguages.find((language) => language.id === data.targetId)
-    if (!src || !tgt) throw new Error("语言配置已变化，请重新打开翻译窗口")
-    if (!configured(s)) throw new Error("请先在设置中配置当前模型服务")
+    if (!src || !tgt) throw new Error(t("request.languages"))
+    if (!configured(s)) throw new Error(t("request.setup"))
     cancelTranslationRequest()
     const requestId = translationRequestId
     const controller = new AbortController()
@@ -930,6 +968,8 @@ function setupIpc() {
     const ext = format === "tex" ? "tex" : "md"
     const label = format === "tex" ? "LaTeX" : "Markdown"
     const result = await dialog.showSaveDialog(win, {
+      buttonLabel: t("common.save"),
+      title: t("math.title"),
       defaultPath: `math-output.${ext}`,
       filters: [{ name: label, extensions: [ext] }],
     })
@@ -963,11 +1003,11 @@ function setupIpc() {
     connectionTask?.abort()
     const controller = connectionTask = new AbortController()
     const draft = draftSettings(input)
-    if (!configured(draft)) throw Error("请先填写密钥或本地服务信息")
+    if (!configured(draft)) throw Error(t("request.key"))
     try { return await connection(draft,controller.signal) }
     catch (err) {
-      if (err instanceof Error && err.message.startsWith("API error")) throw err
-      throw Error("连接失败，请检查服务地址、网络及模型目录是否可用")
+      if (err instanceof ApiFailure && err.status) throw err
+      throw Error(t("request.connection"))
     }
   })
   ipcMain.handle("settings:set", async (event, patch:Draft) => {
@@ -999,6 +1039,10 @@ function syncLaunchAtLogin(enabled: boolean): void {
 }
 
 async function startApplication() {
+  const system = systemLanguage()
+  setLocale(resolveLocale("system", system))
+  initializeLanguage(system)
+  setLocale(resolveLocale(getSettings().uiLanguage, system))
   library = createLibrary(() => quickMode, refreshModels)
   switcher = createSwitcher(chooseModel)
   try {

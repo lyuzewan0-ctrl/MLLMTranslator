@@ -1,3 +1,4 @@
+import { t, onLocale } from "../localize.js"
 export {}
 
 console.log("[selector:js] selector script loaded")
@@ -95,7 +96,16 @@ document.addEventListener("auxclick", (e) => {
   e.stopImmediatePropagation()
 }, { capture: true })
 
+let destination = ""
+function updateProvider() {
+  document.getElementById("provider")!.textContent = destination ? t("selector.send", { name:destination }) : ""
+}
+onLocale(name => {
+  if (name) destination = name
+  updateProvider()
+})
 window.bridge.screenshot.onReset(provider=>{
-  document.getElementById("provider")!.textContent = provider ? "发送至 "+provider : ""
+  destination = provider
+  updateProvider()
   resetSelection()
 })

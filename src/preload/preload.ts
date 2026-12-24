@@ -1,6 +1,13 @@
 import { contextBridge, ipcRenderer } from "electron"
 
 const api = {
+  language: {
+    current: process.argv.find(arg => arg.startsWith("--ui-locale="))?.split("=")[1] ?? "en",
+    onChanged: (cb: (tag: string, provider?: string) => void) => {
+      ipcRenderer.on("language:changed", (_, tag, provider) => cb(tag, provider))
+    },
+    set: (value: string) => ipcRenderer.invoke("language:set", value),
+  },
   library: {
     action: (action: unknown) => ipcRenderer.invoke("library:action",action),
     onChanged: (cb: () => void) => ipcRenderer.on("library:changed", () => cb()),

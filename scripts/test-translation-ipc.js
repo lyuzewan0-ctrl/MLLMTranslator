@@ -10,6 +10,7 @@ function setup({ primary = true, blocked = new Set() } = {}) {
   const handlers = new Map()
   const events = new Map()
   const shortcuts = new Map()
+  const menus = []
   const notifications = []
   const windows = []
   const requests = []
@@ -25,6 +26,8 @@ function setup({ primary = true, blocked = new Set() } = {}) {
       windows.push(this)
     }
     loadFile() { return Promise.resolve() }
+    static getAllWindows() { return windows }
+    setTitle(title) { this.title = title }
     removeMenu() {}
     show() { this.visible = true }
     hide() { this.visible = false }
@@ -38,12 +41,12 @@ function setup({ primary = true, blocked = new Set() } = {}) {
     moveTop() {}
   }
   const app = new EventEmitter()
-  Object.assign(app, { setName() {}, setAppUserModelId() {}, setLoginItemSettings() {}, requestSingleInstanceLock: () => primary,
+  Object.assign(app, { getPreferredSystemLanguages: () => ["zh-CN"], setName() {}, setAppUserModelId() {}, setLoginItemSettings() {}, requestSingleInstanceLock: () => primary,
     quit() { this.quitRequested = true }, isReady: () => true, whenReady: () => Promise.resolve(), commandLine: { appendSwitch() {} } })
   const electron = {
     app, BrowserWindow: Window,
     nativeTheme: { shouldUseDarkColors: false },
-    Tray: class { setImage() {} setContextMenu() {} setToolTip() {} },
+    Tray: class { setImage() {} setContextMenu(menu) { menus.push(menu) } setToolTip() {} },
     Menu: { buildFromTemplate: (x) => x },
     nativeImage: { createFromDataURL: () => ({ addRepresentation() {}, isEmpty: () => false }) },
     globalShortcut: {
@@ -68,7 +71,8 @@ function setup({ primary = true, blocked = new Set() } = {}) {
     electron,
     "./autostart": { syncLinuxAutoStart: async () => {} },
     "./shortcuts": require("../dist/main/shortcuts"),
-    "./store": { DEFAULT_SETTINGS: structuredClone(settings), getSettings: () => structuredClone(settings), setSettings: (patch) => Object.assign(settings, patch) },
+    "../i18n/index.mjs": require("../dist/i18n/index.mjs"),
+    "./store": { initializeLanguage() {}, setLanguage: uiLanguage => Object.assign(settings, {uiLanguage}), DEFAULT_SETTINGS: structuredClone(settings), getSettings: () => structuredClone(settings), setSettings: (patch) => Object.assign(settings, patch) },
     "./library/discovery": require("../dist/main/library/discovery"),
     "./library/catalog": require("../dist/main/library/catalog"),
     "./library/state": require("../dist/main/library/state"),
@@ -100,7 +104,7 @@ function setup({ primary = true, blocked = new Set() } = {}) {
     process: { platform: "win32", execPath: "test.exe" }, console: { log() {}, error() {} }, AbortController,
   })
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../dist/main/index.js"), "utf8"), context)
-  return { app, notifications, handlers, events, shortcuts, windows, requests, captures, settings }
+  return { app, menus, notifications, handlers, events, shortcuts, windows, requests, captures, settings }
 }
 const tick = () => new Promise((resolve) => setImmediate(resolve))
 
@@ -247,4 +251,22 @@ test("a new selection invalidates the previous window session", async () => {
   await tick()
   assert.equal(await h.handlers.get("overlay:translate")(event, input), null)
   assert.equal(h.requests.length, 0)
+})
+
+test("language IPC checks the sender and refreshes the tray without touching shortcuts or direction", async () => {
+  const h = setup()
+  await tick()
+  h.app.emit("second-instance")
+  const win = h.windows[0]
+  const change = h.handlers.get("language:set")
+  const previous = h.shortcuts.get("Alt+K")
+  assert.throws(() => change({ sender:{} }, "en"), /Unauthorized/)
+  await change({ sender:win.webContents }, "en")
+  assert.equal(h.menus.at(-1).at(-1).label, "Quit")
+  assert.equal(win.title, "Screenshot Translator · Settings")
+  assert.equal(win.messages.at(-1).channel, "language:changed")
+  assert.equal(h.settings.currentTargetId, "zh")
+  assert.equal(h.shortcuts.get("Alt+K"),previous)
+  await change({ sender:win.webContents }, "system")
+  assert.equal(h.menus.at(-1).at(-1).label, "退出")
 })

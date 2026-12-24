@@ -1,3 +1,4 @@
+require("../dist/i18n/index.mjs").setLocale("zh-CN")
 const {test} = require("node:test")
 const assert = require("node:assert/strict")
 const {setTimeout:wait} = require("node:timers/promises")

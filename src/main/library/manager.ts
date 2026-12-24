@@ -1,8 +1,10 @@
+import { t } from "../../i18n/index.mjs"
 import { setTimeout as pause } from "node:timers/promises"
 import type { Action, Group, LibraryView, Mode, Scene, Service } from "../../shared/library"
 import { activeService, profile, configured, destination, services, providers } from "../services"
 import type { Settings } from "../store"
 import { setVerified } from "../models"
+import { ApiFailure, apiError } from "../api"
 import { benchmark, failure } from "./benchmark"
 import { reconcile, validId } from "./catalog"
 import { discover, initial } from "./discovery"
@@ -40,7 +42,7 @@ export class ModelManager {
     if (entry && validId(entry.id)) d.entries = [entry,...d.entries.filter(e=>e.id !== entry.id)]
   }
   scene: Scene = "screen"
-  private status = ""
+  private status?: () => string
   private task?: AbortController
   private timer?: NodeJS.Timeout
   private users = 0
@@ -80,7 +82,7 @@ export class ModelManager {
       this.dirty = false
     } catch {
       this.dirty = true
-      this.status = "统计暂时无法保存，已暂停测速"
+      this.status = () => t("library.write")
     }
     this.env.changed()
   }
@@ -98,8 +100,8 @@ export class ModelManager {
     const d = this.data
     const { rows, recommended, balanced } = rank(d,group)
     const enabled = Boolean(configured(s))
-    const status = !enabled ? "请先保存服务和密钥" : this.status ||
-      (d.cooldown > Date.now() ? "测速冷却中，稍后再试" : "仅记录正常请求的耗时与结果状态")
+    const status = !enabled ? t("library.setup") : this.status?.() ||
+      (d.cooldown > Date.now() ? t("library.wait") : t("library.idle"))
     return { policy:d.policy, group, rows, recommended:recommended ?? balanced, enabled, status, used:d.used,
       service:s.service, provider:destination(s),
       current:pick(d,profile(s).model,group), checked:d.checked, running:Boolean(this.task),
@@ -125,14 +127,14 @@ export class ModelManager {
   }
 
   action(action: Action) {
-    if (!action || typeof action !== "object") throw Error("无效操作")
+    if (!action || typeof action !== "object") throw Error(t("library.invalid"))
     const d = this.data
-    if (action.service && action.service !== d.service) throw Error("服务已改变，请重新操作")
+    if (action.service && action.service !== d.service) throw Error(t("library.changed"))
     prune(d)
     const group = action.group && groups.includes(action.group) ? action.group : this.group()
     const id = action.id
     const entry = d.entries.find(e => e.id === id)
-    if (id !== undefined && !entry) throw Error("模型清单已更新")
+    if (id !== undefined && !entry) throw Error(t("library.updated"))
     const s = this.env.settings()
     switch (action.type) {
       case "view": break
@@ -142,12 +144,12 @@ export class ModelManager {
         break
       case "refresh":
       case "test":
-        if (!configured(s)) throw Error("请先保存服务和密钥")
+        if (!configured(s)) throw Error(t("library.setup"))
         if (action.type === "test" && (action.confirmed !== true || !id || !entry || entry.offline || d.disabled.includes(id) ||
-            (!group.startsWith("text") && entry.vision === false))) throw Error("请确认费用并选择一个适用模型")
-        if (this.task || this.users) throw Error("有任务正在运行，请稍后再试")
-        if (!providers[s.service].local && s.service !== "custom" && !this.env.online()) throw Error("当前离线，已保留本地模型")
-        if (action.type === "test" && d.cooldown > Date.now()) throw Error("服务冷却中，请稍后再试")
+            (!group.startsWith("text") && entry.vision === false))) throw Error(t("library.confirm"))
+        if (this.task || this.users) throw Error(t("library.busy"))
+        if (!providers[s.service].local && s.service !== "custom" && !this.env.online()) throw Error(t("library.offline"))
+        if (action.type === "test" && d.cooldown > Date.now()) throw Error(t("library.cooldown"))
         this.launch(action.type === "refresh" ? "refresh" : {group,id})
         break
       case "policy":
@@ -164,23 +166,23 @@ export class ModelManager {
         } else if (action.type === "policy") {
           d.policy = policyFrom(action.policy ?? {}, d.policy)
         } else {
-          if (!entry || !id) throw Error("请选择模型")
+          if (!entry || !id) throw Error(t("library.select"))
           const list = action.type === "favorite" ? d.favorites : action.type === "pin" ? d.pins : d.disabled
           if (list.includes(id)) list.splice(list.indexOf(id),1)
           else {
-            if (action.type === "disable" && available(d).every(e => e.id === id)) throw Error("请至少保留一个可用模型")
+            if (action.type === "disable" && available(d).every(e => e.id === id)) throw Error(t("library.last"))
             list.push(id)
           }
         }
         if (action.type === "disable" || action.type === "defaults") this.interrupt()
         else if (!d.policy.automatic) this.interrupt(true)
-        this.status = ""
+        this.status = undefined
         prune(d)
         for (const key of groups) d.rankings[key] = rank(d,key).ranking
         this.save()
         break
       }
-      default: throw Error("未知操作")
+      default: throw Error(t("library.unknown"))
     }
     return this.view(group)
   }
@@ -191,7 +193,7 @@ export class ModelManager {
       previous.customService?.protocol !== current.customService?.protocol)
     const keyChanged = profile(previous).apiKey !== profile(current).apiKey
     this.interrupt()
-    this.status = ""
+    this.status = undefined
     const d = this.data
     if (current.service === "custom") {
       if (customChanged) {
@@ -224,10 +226,10 @@ export class ModelManager {
     const d = this.state(s.service,s)
     const id = pick(d,profile(s).model,group)
     if (s.service === "custom" && scene === "text" && s.customService.capabilities?.text === false &&
-        id === s.customService.model) throw Error("当前自定义模型未通过文本验证，请在设置中更新能力")
-    if (!configured(s)) throw Error("请先在设置中配置模型服务")
+        id === s.customService.model) throw Error(t("library.custom"))
+    if (!configured(s)) throw Error(t("library.configure"))
     const entry = available(d).find(e=>e.id === id && (scene === "text" || e.vision !== false))
-    if (!entry) throw Error(scene === "text" ? "没有可用模型，请刷新清单" : "当前平台没有可用视觉模型，请刷新清单或选择支持图片的模型")
+    if (!entry) throw Error(scene === "text" ? t("library.empty") : t("library.vision"))
     const opts = activeService(s,entry)
     this.users++
     const start = performance.now()
@@ -254,7 +256,7 @@ export class ModelManager {
     const day = d.day
     const before = d.samples.length
     prune(d)
-    if (day !== d.day) this.status = ""
+    if (day !== d.day) this.status = undefined
     if (this.dirty || before !== d.samples.length || day !== d.day) this.save()
     const s = this.env.settings()
     if (this.dirty || !configured(s) || s.service === "custom" || !providers[s.service].local && !this.env.online()) return
@@ -266,13 +268,14 @@ export class ModelManager {
     this.task = controller
     this.automaticTask = request === "refresh"
     const d = this.data
-    this.status = "准备测速…"
+    this.status = () => t("library.preparing")
     void this.run(controller.signal,request).catch(() => {
-      this.status = controller.signal.aborted ? "任务已停止" : "任务中断，已保留本地模型"
+      const stopped = controller.signal.aborted
+      this.status = () => stopped ? t("library.stopped") : t("library.interrupted")
     }).finally(() => {
       this.task = undefined
       if (d !== this.data) {
-        this.status = ""
+        this.status = undefined
         this.tick(true)
       }
       this.save(d)
@@ -282,7 +285,7 @@ export class ModelManager {
   private async run(signal:AbortSignal, request:"refresh" | {group:Group;id?:string}) {
     const d = this.data
     if (request === "refresh") {
-      this.status = "正在检查模型清单…"
+      this.status = () => t("library.check")
       try {
         const incoming = await discover(this.env.settings(),signal)
         signal.throwIfAborted()
@@ -296,14 +299,17 @@ export class ModelManager {
         d.checked = Date.now()
         d.retry = 0
         this.syncModels()
-        this.status = "清单已更新 · "+incoming.length+" 个模型"
+        const count = incoming.length
+        this.status = () => t("library.total", { count })
       } catch (err) {
         signal.throwIfAborted()
         d.retry = Date.now()+HOUR
-        this.status = err instanceof Error && err.message.startsWith("API error") ? err.message : "清单更新失败，继续使用本地模型"
+        const status = err instanceof ApiFailure ? err.status : 0
+        this.status = () => status ? apiError(status).message : t("library.failed")
       }
       return
     }
+    const preparing = this.status
     const queue = plan(d,this.mode(),request).slice(0,2)
     const rejected = new Set<string>()
     let done = 0
@@ -322,7 +328,7 @@ export class ModelManager {
       const { sample, status, network } = reply
       if (network || [401,402,403,429].includes(status)) {
         d.cooldown = Date.now() + (network ? HOUR/4 : HOUR)
-        this.status = network ? "网络异常，稍后重试" : "请检查密钥、额度或限流，已暂停测速 1 小时"
+        this.status = () => network ? t("library.network") : t("library.pauseHour")
         return
       }
       if (pending) {
@@ -339,13 +345,13 @@ export class ModelManager {
       this.save()
       if (consecutive >= 3) {
         d.cooldown = Date.now() + HOUR/2
-        this.status = "请求连续失败，已暂停测速 30 分钟"
+        this.status = () => t("library.pauseHalf")
         return
       }
     }
     if (done) d.cooldown = Date.now()+30000
-    if (done) this.status = `测速完成 · ${done-failures}/${done} 有效`
-    else if (this.status === "准备测速…") this.status = "暂无待测模型"
+    if (done) this.status = () => t("library.complete", { ok:done-failures, total:done })
+    else if (this.status === preparing) this.status = () => t("library.none")
   }
 
   private async attempt(job: Job, settings: Settings, signal: AbortSignal, n: number, total: number) {
@@ -354,12 +360,12 @@ export class ModelManager {
     for (const fallback of [false,true]) {
       prune(d)
       if (d.used >= d.policy.budget || this.dirty) {
-        if (!this.dirty) this.status = "今日测速预算已用完"
+        if (!this.dirty) this.status = () => t("library.used")
         return
       }
       d.used++
       d.cooldown = Date.now()+30000
-      this.status = `测速 ${n}/${total} · ${entry.name}`
+      this.status = () => t("library.testing", { index:n, total, name:entry.name })
       this.save()
       if (this.dirty) return
       signal.throwIfAborted()
@@ -369,7 +375,7 @@ export class ModelManager {
       signal.throwIfAborted()
       if (d.service === "go" && !fallback && job.group.endsWith(":quick") && entry.quick !== "default" && [400,422].includes(response.status)) {
         await pause(1500,undefined,{signal})
-        if (!this.env.online() || (this.automaticTask && !this.env.idle())) { this.status = "测速已暂停"; return }
+        if (!this.env.online() || (this.automaticTask && !this.env.idle())) { this.status = () => t("library.paused"); return }
         continue
       }
       if (fallback && response.sample.result === "ok") entry.quick = "default"

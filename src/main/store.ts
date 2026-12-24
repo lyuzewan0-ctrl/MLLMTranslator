@@ -1,3 +1,4 @@
+import { t, initialTarget, preference, type Preference } from "../i18n/index.mjs"
 import type { Profile, Service } from "../shared/library"
 import { DiskSettings, seal, unlock, secureStorage, hasKey } from "./credentials"
 import { isService, services } from "./services"
@@ -18,6 +19,7 @@ export interface MathSettings {
 }
 
 export interface Settings {
+  uiLanguage: Preference
   service: Service
   profiles: Partial<Record<Service,Profile>>
   customService: CustomService
@@ -35,6 +37,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  uiLanguage: "system",
   service: "openrouter",
   profiles: {},
   customService: EMPTY_CUSTOM,
@@ -67,7 +70,7 @@ let currentSettings: Settings | undefined
 function persist(next: Settings) {
   if (secureStorage()) store.store = seal(next)
   else if (!hasKey(next) || (!store.store.sealed && !hasKeyChanges(next))) store.store = next
-  else throw Error("系统密钥环不可用，请先启用并解锁 Secret Service 或 KWallet。原设置未更改。")
+  else throw Error(t("vault.unavailable"))
   currentSettings = next
   return next
 }
@@ -78,13 +81,33 @@ function hasKeyChanges(next: Settings) {
     services.some(id => old.profiles[id]?.apiKey !== next.profiles[id]?.apiKey)
 }
 
+let systemLanguage = "en"
+export function initializeLanguage(tag: string) {
+  systemLanguage = tag
+}
+
+function defaults() {
+  return { ...DEFAULT_SETTINGS, currentTargetId: initialTarget(systemLanguage, BUILTIN_TARGET_LANGUAGES) }
+}
+
 export function getSettings(): Settings {
   if (currentSettings) return currentSettings
   const raw = store.store
-  const s = unlock(normalizeSettings(Object.keys(raw).length ? raw : DEFAULT_SETTINGS), raw.sealed)
+  // Persist the initial direction even if the user never opens Settings.
+  if (!Object.keys(raw).length) return persist(normalizeSettings(defaults()))
+  const s = unlock(normalizeSettings(raw), raw.sealed)
   if (!raw.sealed && secureStorage() && hasKey(s)) return persist(s)
   currentSettings = s
   return s
+}
+
+// Write only this key, including for old profiles with custom fields or credentials.
+export function setLanguage(value: unknown): Settings {
+  const previous = getSettings()
+  const uiLanguage = preference(value)
+  store.set("uiLanguage", uiLanguage)
+  currentSettings = { ...previous, uiLanguage }
+  return currentSettings
 }
 
 export function setSettings(value: unknown): Settings {
@@ -102,8 +125,7 @@ export function setSettings(value: unknown): Settings {
 }
 
 export function resetSettings(): Settings {
-  const defaults = normalizeSettings(DEFAULT_SETTINGS)
-  return persist(defaults)
+  return persist(normalizeSettings(defaults()))
 }
 
 function normalizeSettings(value: unknown): Settings {
@@ -132,7 +154,7 @@ function normalizeSettings(value: unknown): Settings {
     if (id === "go" || id === "custom") continue
     const p = asRecord(asRecord(data.profiles)[id])
     const only = stringValue(p.only,"").trim()
-    if (only && !/^[a-zA-Z0-9_./, -]{1,250}$/.test(only)) throw Error("供应商名称格式不正确")
+    if (only && !/^[a-zA-Z0-9_./, -]{1,250}$/.test(only)) throw Error(t("service.invalidProvider"))
     profiles[id] = {
       apiKey:stringValue(p.apiKey,"").trim(), model:stringValue(p.model,"").trim(),
       zdr:p.zdr === true, denyTraining:p.denyTraining === true, only,
@@ -157,6 +179,7 @@ function normalizeSettings(value: unknown): Settings {
   )
 
   return {
+    uiLanguage: preference(data.uiLanguage),
     service: legacyCustom ? "custom" : isService(data.service) ? data.service : "go",
     profiles,
     customService,

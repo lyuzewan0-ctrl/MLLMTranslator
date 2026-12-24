@@ -1,3 +1,4 @@
+require("../dist/i18n/index.mjs").setLocale("zh-CN")
 // Launched by test-selection-native.ps1, which preserves the user's clipboard.
 const { app, BrowserWindow, clipboard } = require("electron")
 const { captureSelectedText } = require("../dist/main/selection")
